@@ -14,12 +14,48 @@ import { DEVICE_TYPES, DEVICE_TYPE_LOOKUP, ALL_BOROUGHS } from '@app/shared/util
 import { DatePipe } from '@angular/common';
 import { NativeTableComponent, NativeTableRowDirective } from '@app/shared/modules/native-table/native-table.component';
 import { TableColumn, TableSource } from '@app/shared/modules/native-table/table-types';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, ParamMap, Router, RouterLink } from '@angular/router';
 import { take } from 'rxjs/operators';
 import { FeatureFlagService } from '@app/shared/services/feature-flag.service';
 import { MEMBERSHIP_FLAG, MEMBERSHIP_SELECTION } from '@app/shared/membership/membership';
 import { MembershipBadgesComponent } from '@app/shared/membership/membership-badges.component';
 import { toastWarning } from '@app/shared/utils/error-toast';
+
+/**
+ * Query params this page owns (task-alert links, #278). Anything else in the URL is left alone.
+ *   status=NEW,...          request status enums (unknown values ignored)
+ *   collectionBefore=<d>    only requests whose collection/delivery date is before <d>
+ *   statusBefore=<d>        only requests whose status last changed before <d>
+ * <d> is an ISO instant (2026-12-01T09:30:00Z) or a plain YYYY-MM-DD (start of that local day);
+ * invalid values are ignored; dates are always written back as ISO instants. When any of these is
+ * present the URL defines the whole filter (it wins over the saved one, and does not constrain
+ * commercial sales, so the list matches the alert's count). The two dates are not saved between visits.
+ */
+const URL_PARAMS = ['status', 'collectionBefore', 'statusBefore'];
+
+function parseInstantParam(s: string | null): string | null {
+  if (!s) return null;
+  const day = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+  let d: Date;
+  if (day) {
+    const [y, m, dd] = [Number(day[1]), Number(day[2]), Number(day[3])];
+    d = new Date(y, m - 1, dd, 0, 0, 0, 0);
+    if (d.getFullYear() !== y || d.getMonth() !== m - 1 || d.getDate() !== dd) return null;
+  } else {
+    if (!/^\d{4}-\d{2}-\d{2}T/.test(s)) return null;
+    d = new Date(s);
+  }
+  return isNaN(d.getTime()) ? null : d.toISOString();
+}
+
+export interface DateFilters { collectionBefore: string | null; statusBefore: string | null }
+
+/** 'Wed 2 Dec' (en-GB, Europe/London). */
+export function formatFilterDate(iso: string): string {
+  return new Date(iso)
+    .toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'Europe/London' })
+    .replace(/,/g, '');
+}
 
 /**
  * The value used for "borough was never captured".
@@ -127,7 +163,9 @@ export class DeviceRequestIndexComponent implements OnInit, OnDestroy {
     private toastr: ToastrService,
     private apollo: Apollo,
     private cdr: ChangeDetectorRef,
-    private flags: FeatureFlagService
+    private flags: FeatureFlagService,
+    private router: Router,
+    private route: ActivatedRoute
   ) {
 
   }
@@ -159,6 +197,9 @@ export class DeviceRequestIndexComponent implements OnInit, OnDestroy {
   graceTotal: number | undefined;
 
   filter: any = {};
+  /** Date filters from the URL (task-alert links); shown as clearable chips. */
+  dateFilters: DateFilters = { collectionBefore: null, statusBefore: null };
+  formatFilterDate = formatFilterDate;
   filterCount = 0;
   filterModel: any = {is_sales: [false]};
   filterForm: UntypedFormGroup = new UntypedFormGroup({});
@@ -297,6 +338,15 @@ export class DeviceRequestIndexComponent implements OnInit, OnDestroy {
       }
     }
 
+    if (this.dateFilters.collectionBefore) {
+      count++;
+      filter['collectionDate'] = { _lt: this.dateFilters.collectionBefore };
+    }
+    if (this.dateFilters.statusBefore) {
+      count++;
+      filter['statusUpdatedAt'] = { _lt: this.dateFilters.statusBefore };
+    }
+
     localStorage.setItem(`deviceRequestFilters-${this.tableId}`, JSON.stringify(data));
     this.filter = filter;
     this.filterCount = count;
@@ -305,6 +355,37 @@ export class DeviceRequestIndexComponent implements OnInit, OnDestroy {
     // the host's filterCount badge won't repaint under OnPush without this.
     this.cdr.markForCheck();
     this.grid()?.reload();
+    this.syncUrl();
+  }
+
+  /** Writes this page's params back to the URL (replacing the entry), leaving other params alone. */
+  private syncUrl() {
+    const status: string[] = this.filterModel?.status ?? [];
+    const q: Record<string, string | null> = {
+      status: status.length ? status.join(',') : null,
+      collectionBefore: this.dateFilters.collectionBefore,
+      statusBefore: this.dateFilters.statusBefore,
+    };
+    const cur = this.route.snapshot.queryParamMap;
+    if (URL_PARAMS.every(k => (q[k] ?? null) === (cur.get(k) ?? null))) return;
+    this.router.navigate([], { relativeTo: this.route, queryParams: q, queryParamsHandling: 'merge', replaceUrl: true });
+  }
+
+  clearDateFilter(which: keyof DateFilters) {
+    this.dateFilters = { ...this.dateFilters, [which]: null };
+    this.applyFilter(this.filterModel);
+  }
+
+  private parseUrl(p: ParamMap): { model: any; dates: DateFilters } | null {
+    if (!URL_PARAMS.some(k => p.has(k))) return null;
+    const status = (p.get('status') ?? '').split(',').map(x => x.trim())
+      .filter((x, i, a) => x && a.indexOf(x) === i && Object.prototype.hasOwnProperty.call(DEVICE_REQUEST_STATUS, x));
+    const model: any = { is_sales: [] };
+    if (status.length) model.status = status;
+    return {
+      model,
+      dates: { collectionBefore: parseInstantParam(p.get('collectionBefore')), statusBefore: parseInstantParam(p.get('statusBefore')) },
+    };
   }
 
   modal(content) {
@@ -318,10 +399,17 @@ export class DeviceRequestIndexComponent implements OnInit, OnDestroy {
 
   ngOnInit() {
     // Restore the saved filter before the table makes its first request (the shell starts in its own ngOnInit).
-    try {
-      this.filterModel = JSON.parse(localStorage.getItem(`deviceRequestFilters-${this.tableId}`)) || {is_sales: [false]};
-    } catch (_) {
-      this.filterModel = {is_sales: [false]};
+    const fromUrl = this.parseUrl(this.route.snapshot.queryParamMap);
+    if (fromUrl) {
+      // A link is an explicit request: the URL defines the whole filter (task alerts, #278).
+      this.filterModel = fromUrl.model;
+      this.dateFilters = fromUrl.dates;
+    } else {
+      try {
+        this.filterModel = JSON.parse(localStorage.getItem(`deviceRequestFilters-${this.tableId}`)) || {is_sales: [false]};
+      } catch (_) {
+        this.filterModel = {is_sales: [false]};
+      }
     }
     try {
       this.applyFilter(this.filterModel);

@@ -27,6 +27,10 @@
         <a class="nav-link" [class.active]="activeTab === 'delivery'" href="#"
            (click)="selectTab('delivery'); $event.preventDefault()">Delivery Configuration</a>
       </li>
+      <li class="nav-item">
+        <a class="nav-link" [class.active]="activeTab === 'alerts'" href="#"
+           (click)="selectTab('alerts'); $event.preventDefault()">Task alerts</a>
+      </li>
       @if ((user$ | async)?.authorities['app:admin']) {
         <li class="nav-item">
           <a class="nav-link" [class.active]="activeTab === 'history'" href="#"
@@ -60,6 +64,11 @@
     <!-- Delivery Configuration tab -->
     <div [hidden]="activeTab !== 'delivery'">
       <app-delivery-configuration></app-delivery-configuration>
+    </div>
+
+    <!-- Task alerts tab: the weekly digest email (techaid-server#331) -->
+    <div [hidden]="activeTab !== 'alerts'">
+      <app-task-alert-settings></app-task-alert-settings>
     </div>
 
     <!-- History tab: @if so it refetches every time it is opened, never stale after a save. -->

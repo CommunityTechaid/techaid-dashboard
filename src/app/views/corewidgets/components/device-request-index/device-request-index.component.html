@@ -22,6 +22,24 @@
           </div>
         </div>
       </div>
+      @if (dateFilters.collectionBefore || dateFilters.statusBefore) {
+        <div class="px-3 pt-3 d-flex flex-wrap align-items-center" data-testid="dr-date-chips">
+          @if (dateFilters.collectionBefore) {
+            <span class="badge text-bg-primary d-inline-flex align-items-center me-2 py-2" data-testid="dr-chip-collection">
+              Collection/delivery date before {{ formatFilterDate(dateFilters.collectionBefore) }}
+              <button type="button" class="btn-close btn-close-white ms-2" aria-label="Clear collection date filter"
+                data-testid="dr-chip-collection-clear" (click)="clearDateFilter('collectionBefore')"></button>
+            </span>
+          }
+          @if (dateFilters.statusBefore) {
+            <span class="badge text-bg-primary d-inline-flex align-items-center me-2 py-2" data-testid="dr-chip-status">
+              Status unchanged since {{ formatFilterDate(dateFilters.statusBefore) }}
+              <button type="button" class="btn-close btn-close-white ms-2" aria-label="Clear status date filter"
+                data-testid="dr-chip-status-clear" (click)="clearDateFilter('statusBefore')"></button>
+            </span>
+          }
+        </div>
+      }
       <div class="card-body">
         <div class="w-100">
           <div class="table-responsive">

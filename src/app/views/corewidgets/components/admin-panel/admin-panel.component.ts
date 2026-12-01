@@ -9,6 +9,7 @@ import { FeatureFlagsComponent } from '../feature-flags/feature-flags.component'
 import { BoroughAvailabilityComponent } from '../borough-availability/borough-availability.component';
 import { DeliveryConfigurationComponent } from '../delivery-configuration/delivery-configuration.component';
 import { MembershipSettingsComponent } from '../membership-settings/membership-settings.component';
+import { TaskAlertSettingsComponent } from '../task-alert-settings/task-alert-settings.component';
 import { SettingsHistoryComponent } from '../settings-history/settings-history.component';
 
 /**
@@ -36,12 +37,13 @@ import { SettingsHistoryComponent } from '../settings-history/settings-history.c
     BoroughAvailabilityComponent,
     DeliveryConfigurationComponent,
     MembershipSettingsComponent,
+    TaskAlertSettingsComponent,
     SettingsHistoryComponent,
     AsyncPipe,
   ],
 })
 export class AdminPanelComponent implements OnInit {
-  activeTab: 'availability' | 'flags' | 'membership' | 'delivery' | 'history' = 'availability';
+  activeTab: 'availability' | 'flags' | 'membership' | 'delivery' | 'alerts' | 'history' = 'availability';
 
   @Select(UserState.user) user$: Observable<User>;
 
@@ -61,7 +63,7 @@ export class AdminPanelComponent implements OnInit {
    * the admin had spent time on — its own Discard button asks for confirmation, so the far easier
    * path was the destructive one.
    */
-  selectTab(tab: 'availability' | 'flags' | 'membership' | 'delivery' | 'history'): void {
+  selectTab(tab: 'availability' | 'flags' | 'membership' | 'delivery' | 'alerts' | 'history'): void {
     if (this.activeTab === 'availability' && tab !== 'availability' && this.availabilityTab?.dirty) {
       const unsaved = this.availabilityTab.unsavedCount;
       const confirmed = window.confirm(
