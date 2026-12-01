@@ -136,7 +136,7 @@ test.describe('native tables: requests and devices @mocked', () => {
     // The Borough column renders "Not recorded" for a blank borough.
     await expect(page.locator('#device-request-index tbody tr').nth(1).locator('td').nth(4)).toContainText('Lambeth');
 
-    const sorts: [number, string][] = [[2, 'referringOrganisationContact.fullName'], [3, 'referringOrganisationContact.referringOrganisation.name'], [4, 'borough'], [5, 'clientRef'], [8, 'status']];
+    const sorts: [number, string][] = [[2, 'referringOrganisationContact.fullName'], [3, 'referringOrganisationContact.referringOrganisation.name'], [4, 'borough'], [5, 'clientRef'], [9, 'statusUpdatedAt'], [8, 'status']];
     for (const [col, key] of sorts) {
       await th.nth(col).click();
       await expect(th.nth(col)).toHaveAttribute('aria-sort', 'ascending');
@@ -146,7 +146,7 @@ test.describe('native tables: requests and devices @mocked', () => {
     await expect(th.nth(8)).toHaveAttribute('aria-sort', 'descending');
     const before = st.index.length;
     await th.nth(1).click();
-    await th.nth(9).click();
+    await th.nth(10).click();
     await page.waitForTimeout(300);
     expect(st.index.length).toBe(before);
     await expect(th.nth(1)).not.toHaveAttribute('aria-sort', /.+/);
