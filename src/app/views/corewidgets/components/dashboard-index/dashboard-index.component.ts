@@ -161,6 +161,12 @@ export class DashboardIndexComponent implements OnInit, OnDestroy {
     this.queryRef.refetch(vars).then(res => {
       if (res.data) {
         this.model.set(this.normalizeData(res.data));
+        // One taskAlerts query per visit, and only once findAll has succeeded: a dead session then
+        // costs one failing operation, not two (invalid-grant-reauth.spec.ts bounds the token
+        // exchanges). Its own failure is swallowed in the service.
+        this.sub.add(this.taskAlerts.load().subscribe(alerts => {
+          this.alertCards.set(alerts.map(toCard).filter((c): c is AlertCard => !!c));
+        }));
       } else {
         this.model.set({});
       }
@@ -184,13 +190,7 @@ export class DashboardIndexComponent implements OnInit, OnDestroy {
       this.auth.isAuthenticated$.pipe(
         filter(isAuthenticated => isAuthenticated),
         take(1)
-      ).subscribe(() => {
-        this.fetchData({});
-        // One query per visit, after the token exists; its own failure is swallowed in the service.
-        this.sub.add(this.taskAlerts.load().subscribe(alerts => {
-          this.alertCards.set(alerts.map(toCard).filter((c): c is AlertCard => !!c));
-        }));
-      })
+      ).subscribe(() => this.fetchData({}))
     );
   }
 
