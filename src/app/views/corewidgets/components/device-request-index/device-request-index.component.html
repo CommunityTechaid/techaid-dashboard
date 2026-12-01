@@ -261,6 +261,9 @@
         {{ dt.updatedAt | date:'medium' }}
       </td>
       <td><a href="#" [routerLink]="['./', dt.id]">{{ statusTypes[dt.status] || dt.status }}</a></td>
+      <td [title]="dt.statusUpdatedAt" class="cursor-hand" data-testid="dr-status-since" placement="left" ngbTooltip="{{dt.statusUpdatedAt | date:'full'}}" triggers="click:blur">
+        {{ dt.statusUpdatedAt | date:'medium' }}
+      </td>
       <td><input type="checkbox" [checked]="dt.isPrepped" (click)="$event.preventDefault()"></td>
     </tr>
 </ng-template>
