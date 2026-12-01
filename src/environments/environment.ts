@@ -18,5 +18,6 @@ export const environment: ConfigParams = {
   remote_config: false,
   pdf_generator_url: 'https://script.google.com/macros/s/AKfycbwvsi92ddWWf_LDn6rJdY3b9eTU0UfqIWwZsSpUCy8xrtdW1R6HsKwFECqbMMZRH-J1/exec',
   turnstile_site_key: '',
-  feature_prep_mode: true
+  feature_prep_mode: true,
+  dev_tech_wildcard: true,
 };
