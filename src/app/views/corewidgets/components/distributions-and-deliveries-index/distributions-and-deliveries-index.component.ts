@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, ChangeDetectorRef, Component, HostListener, viewChild, ViewEncapsulation, Input, OnInit, OnDestroy } from '@angular/core';
+import { ChangeDetectionStrategy, ChangeDetectorRef, Component, HostListener, signal, viewChild, ViewEncapsulation, Input, OnInit, OnDestroy } from '@angular/core';
 import { Observable, Subscription } from 'rxjs';
 import { skip } from 'rxjs/operators';
 import { NgbModal, NgbTooltip } from '@ng-bootstrap/ng-bootstrap';
@@ -18,6 +18,7 @@ import { ActivatedRoute, ParamMap, Params, Router, RouterLink } from '@angular/r
 import { DeliverySlotsComponent } from '../delivery-slots/delivery-slots.component';
 import { FeatureFlagService } from '@app/shared/services/feature-flag.service';
 import { toastWarning } from '@app/shared/utils/error-toast';
+import { TaskAlert, TaskAlertService, formatAlertDate, formatAlertTime, prepDueQueryParams, requestsLabel } from '@app/shared/services/task-alert.service';
 
 const QUERY_ENTITY = gql`
 query findAllDeviceRequests($page: PaginationInput, $numericterm: Long, $term: String, $filter: DeviceRequestWhereInput!) {
@@ -79,13 +80,17 @@ type DndTab = 'requests' | 'slots';
  * Query params this page owns (#282). Anything else in the URL is left alone.
  *   tab=slots            (omitted for the default Device Requests tab)
  *   week=YYYY-MM-DD      Monday of the week (any date is snapped to its Monday)
+ *   from=<date> to=<date>  a custom collection-date range (task-alert links, #278). Each is an ISO
+ *                        instant (2026-12-01T09:30:00Z) or a plain YYYY-MM-DD (from = start of that
+ *                        local day, to = end of it); either may be given alone. Wins over `week`.
+ *                        Always written back as ISO instants. Not saved between visits.
  *   failed=yes           the Collection/Delivery Failed quick filter
  *   onhold=yes           the On hold quick filter
  *   status=NEW,...       request status enums
  *   sales=no|yes|no,yes|all   (omitted = non-commercial only, the default; `all` = no constraint)
  *   prepped=no|yes       method=collection|delivery       device=LAPTOPS,PHONES,...
  */
-const URL_FILTER_PARAMS = ['week', 'failed', 'onhold', 'status', 'sales', 'prepped', 'method', 'device'];
+const URL_FILTER_PARAMS = ['week', 'from', 'to', 'failed', 'onhold', 'status', 'sales', 'prepped', 'method', 'device'];
 const URL_PARAMS = ['tab', ...URL_FILTER_PARAMS];
 
 interface UrlState {
@@ -94,8 +99,48 @@ interface UrlState {
   hasFilters: boolean;
   model: any;
   week: string | null;
+  range: DateRange | null;
   failed: boolean;
   onHold: boolean;
+}
+
+/** A custom collection-date range as ISO instants; either end may be open. */
+export interface DateRange { from: string | null; to: string | null }
+
+/** ISO instant or YYYY-MM-DD (local day, start or end) -> ISO instant; null when unparseable. */
+function parseInstantParam(s: string | null, endOfDay: boolean): string | null {
+  if (!s) return null;
+  const day = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+  let d: Date;
+  if (day) {
+    const [y, m, dd] = [Number(day[1]), Number(day[2]), Number(day[3])];
+    d = endOfDay ? new Date(y, m - 1, dd, 23, 59, 59, 999) : new Date(y, m - 1, dd, 0, 0, 0, 0);
+    if (d.getFullYear() !== y || d.getMonth() !== m - 1 || d.getDate() !== dd) return null;
+  } else {
+    if (!/^\d{4}-\d{2}-\d{2}T/.test(s)) return null;
+    d = new Date(s);
+  }
+  return isNaN(d.getTime()) ? null : d.toISOString();
+}
+
+function parseRange(p: ParamMap): DateRange | null {
+  const from = parseInstantParam(p.get('from'), false);
+  const to = parseInstantParam(p.get('to'), true);
+  return from || to ? { from, to } : null;
+}
+
+/** 'Custom: 1–11 Dec' (en-GB, browser-local days). */
+export function formatRangeLabel(r: DateRange): string {
+  const f = r.from ? new Date(r.from) : null;
+  const t = r.to ? new Date(r.to) : null;
+  const day = (d: Date) => d.toLocaleDateString('en-GB', { day: 'numeric' });
+  const mon = (d: Date) => d.toLocaleDateString('en-GB', { month: 'short' });
+  if (f && t) {
+    return f.getMonth() === t.getMonth() && f.getFullYear() === t.getFullYear()
+      ? `Custom: ${day(f)}–${day(t)} ${mon(t)}`
+      : `Custom: ${day(f)} ${mon(f)} – ${day(t)} ${mon(t)}`;
+  }
+  return f ? `Custom: from ${day(f)} ${mon(f)}` : `Custom: to ${day(t!)} ${mon(t!)}`;
 }
 
 function validDateKey(s: string | null): string | null {
@@ -136,14 +181,15 @@ function parseQuery(p: ParamMap): UrlState {
     tab: tab === 'slots' || tab === 'requests' ? tab : null,
     hasFilters: URL_FILTER_PARAMS.some(k => p.has(k)),
     model,
-    week: validDateKey(p.get('week')),
+    range: parseRange(p),
+    week: parseRange(p) ? null : validDateKey(p.get('week')),
     failed: p.get('failed') === 'yes',
     onHold: p.get('onhold') === 'yes',
   };
 }
 
 /** The inverse of parseQuery: defaults are omitted (null), so a default page has a clean URL. */
-function serializeQuery(model: any, week: string | null, failed: boolean, onHold: boolean, tab: DndTab): Record<string, string | null> {
+function serializeQuery(model: any, week: string | null, failed: boolean, onHold: boolean, tab: DndTab, range: DateRange | null = null): Record<string, string | null> {
   const list = (v: any[] | undefined, f: (x: any) => string) => (v && v.length ? v.map(f).join(',') : null);
   const yn = (v: any[] | undefined) => list(v ? [...v].sort() : v, x => (x ? 'yes' : 'no'));
   const sales: any[] | undefined = model.is_sales;
@@ -153,7 +199,9 @@ function serializeQuery(model: any, week: string | null, failed: boolean, onHold
   else salesParam = yn(sales);
   return {
     tab: tab === 'slots' ? 'slots' : null,
-    week,
+    week: range ? null : week,
+    from: range?.from ?? null,
+    to: range?.to ?? null,
     failed: failed ? 'yes' : null,
     onhold: onHold ? 'yes' : null,
     status: list(model.status, x => String(x)),
@@ -238,7 +286,8 @@ export class DistributionsAndDeliveriesIndexComponent implements OnInit, OnDestr
     private featureFlags: FeatureFlagService,
     private cdr: ChangeDetectorRef,
     private router: Router,
-    private route: ActivatedRoute
+    private route: ActivatedRoute,
+    private taskAlerts: TaskAlertService
   ) {
     this.featureFlags.deliveryBookingVisibility().subscribe(state => {
       this.deliveryBookingVisible = state.visible;
@@ -250,6 +299,13 @@ export class DistributionsAndDeliveriesIndexComponent implements OnInit, OnDestr
     });
   }
   readonly grid = viewChild(NativeTableComponent<any>);
+
+  /** The PREP_DUE alert (#278), or null: none, count 0, or the query failed (no banner, no error). */
+  readonly prepAlert = signal<TaskAlert | null>(null);
+  readonly requestsLabel = requestsLabel;
+  readonly formatAlertDate = formatAlertDate;
+  readonly formatAlertTime = formatAlertTime;
+  prepQueryParams(a: TaskAlert) { return prepDueQueryParams(a); }
   /**
    * Default order is column 0 (ID) desc. The shell never offers a "no order" third state on a header
    * click (#291) and ignores a saved order that is not a sortable column.
@@ -363,6 +419,8 @@ export class DistributionsAndDeliveriesIndexComponent implements OnInit, OnDestr
   // two are combined only when the query is built in applyFilter() (#280).
   /** Monday of the chosen week as a local 'YYYY-MM-DD' key, or null. */
   quickWeek: string | null = null;
+  /** A custom collection-date range from the URL (task-alert link). Takes precedence over quickWeek. */
+  quickRange: DateRange | null = null;
   /** The 'Collection/Delivery Failed' button is on. */
   quickFailed = false;
   /** The 'On hold' button is on. */
@@ -377,7 +435,7 @@ export class DistributionsAndDeliveriesIndexComponent implements OnInit, OnDestr
     const sales: any[] = this.filterModel?.is_sales ?? [];
     const hidden: string[] = [];
     if (sales.length === 1 && sales[0] === false) hidden.push('commercial');
-    if (this.quickWeek && !(this.filterModel?.status?.length)) {
+    if ((this.quickWeek || this.quickRange) && !(this.filterModel?.status?.length)) {
       hidden.push('declined', 'cancelled');
       if (!this.quickFailed) hidden.push('failed');
       if (!this.quickOnHold) hidden.push('on-hold');
@@ -393,7 +451,7 @@ export class DistributionsAndDeliveriesIndexComponent implements OnInit, OnDestr
   }
 
   get hasQuickFilter(): boolean {
-    return !!this.quickWeek || this.quickFailed || this.quickOnHold;
+    return !!this.quickWeek || !!this.quickRange || this.quickFailed || this.quickOnHold;
   }
 
   isStatusButtonActive(key: StatusButtonKey): boolean {
@@ -457,6 +515,7 @@ export class DistributionsAndDeliveriesIndexComponent implements OnInit, OnDestr
 
   applyWeekFilter(button: {key: string}) {
     this.quickWeek = button.key;
+    this.quickRange = null;
     this.applyFilter(this.filterModel);
   }
 
@@ -473,6 +532,7 @@ export class DistributionsAndDeliveriesIndexComponent implements OnInit, OnDestr
   /** Clears only the quick filters; anything chosen in the Filter window stays. */
   clearQuickFilters() {
     this.quickWeek = null;
+    this.quickRange = null;
     this.quickFailed = false;
     this.quickOnHold = false;
     this.applyFilter(this.filterModel);
@@ -496,11 +556,21 @@ export class DistributionsAndDeliveriesIndexComponent implements OnInit, OnDestr
     // The first sync only makes the URL describe the restored state, so it must not add a history entry.
     replace = replace || this.initialSync;
     this.initialSync = false;
-    const q = serializeQuery(this.filterModel, this.quickWeek, this.quickFailed, this.quickOnHold, this.desiredTab);
+    const q = serializeQuery(this.filterModel, this.quickWeek, this.quickFailed, this.quickOnHold, this.desiredTab, this.quickRange);
     const cur = this.route.snapshot.queryParamMap;
     if (URL_PARAMS.every(k => (q[k] ?? null) === (cur.get(k) ?? null))) return;
     const queryParams: Params = q;
     this.router.navigate([], { relativeTo: this.route, queryParams, queryParamsHandling: 'merge', replaceUrl: replace });
+  }
+
+  /** The chip's close button: drops only the custom range. */
+  clearRange() {
+    this.quickRange = null;
+    this.applyFilter(this.filterModel);
+  }
+
+  get rangeLabel(): string {
+    return this.quickRange ? formatRangeLabel(this.quickRange) : '';
   }
 
   /** Browser back/forward or an edited URL: make the page match it. */
@@ -509,17 +579,19 @@ export class DistributionsAndDeliveriesIndexComponent implements OnInit, OnDestr
     const next = {
       model: u.hasFilters ? u.model : { is_sales: [false] },
       week: u.hasFilters ? u.week : null,
+      range: u.hasFilters ? u.range : null,
       failed: u.hasFilters && u.failed,
       onHold: u.hasFilters && u.onHold,
     };
     this.applyTab(u.tab ?? 'requests');
-    const sameState = JSON.stringify(serializeQuery(next.model, next.week, next.failed, next.onHold, 'requests')) ===
-      JSON.stringify(serializeQuery(this.filterModel, this.quickWeek, this.quickFailed, this.quickOnHold, 'requests'));
+    const sameState = JSON.stringify(serializeQuery(next.model, next.week, next.failed, next.onHold, 'requests', next.range)) ===
+      JSON.stringify(serializeQuery(this.filterModel, this.quickWeek, this.quickFailed, this.quickOnHold, 'requests', this.quickRange));
     if (sameState) {
       this.cdr.markForCheck();
       return;
     }
     this.quickWeek = next.week;
+    this.quickRange = next.range;
     this.quickFailed = next.failed;
     this.quickOnHold = next.onHold;
     this.applyFilter(next.model);
@@ -539,6 +611,7 @@ export class DistributionsAndDeliveriesIndexComponent implements OnInit, OnDestr
    */
   resetFilters() {
     this.quickWeek = null;
+    this.quickRange = null;
     this.quickFailed = false;
     this.quickOnHold = false;
     this.applyFilter({ is_sales: [false] });
@@ -568,7 +641,7 @@ export class DistributionsAndDeliveriesIndexComponent implements OnInit, OnDestr
     // Badge counts what the user chose: Filter-window statuses plus lit buttons, never the
     // implicit open-statuses scope.
     count += picked.length + quickStatuses.filter(s => !picked.includes(s)).length;
-    let status: string[] = picked.length ? picked : this.quickWeek ? [...OPEN_STATUSES] : [];
+    let status: string[] = picked.length ? picked : (this.quickWeek || this.quickRange) ? [...OPEN_STATUSES] : [];
     for (const s of quickStatuses) {
       if (!status.includes(s)) status.push(s);
     }
@@ -606,7 +679,12 @@ export class DistributionsAndDeliveriesIndexComponent implements OnInit, OnDestr
     }
 
     // Collection date range uses AND logic (like kit-index does for createdAt). A range counts as one filter.
-    if (this.quickWeek) {
+    if (this.quickRange) {
+      // A custom range (URL) wins over a week button.
+      count += 1;
+      if (this.quickRange.from) filter['AND'].push({collectionDate: {_gte: this.quickRange.from }});
+      if (this.quickRange.to) filter['AND'].push({collectionDate: {_lte: this.quickRange.to }});
+    } else if (this.quickWeek) {
       const { start, end } = weekRangeFromKey(this.quickWeek);
       count += 1;
       filter['AND'].push({collectionDate: {_gte: start.toISOString() }});
@@ -615,6 +693,7 @@ export class DistributionsAndDeliveriesIndexComponent implements OnInit, OnDestr
 
     localStorage.setItem(`distributionsAndDeliveriesFilters-${this.tableId}`, JSON.stringify({
       ...data,
+      // A custom range is deliberately not saved: it is a link's rolling window and goes stale.
       quick: { week: this.quickWeek, failed: this.quickFailed, onHold: this.quickOnHold },
     }));
     this.filter = filter;
@@ -634,6 +713,10 @@ export class DistributionsAndDeliveriesIndexComponent implements OnInit, OnDestr
   }
 
   ngOnInit() {
+    this.taskAlerts.load().subscribe(alerts => {
+      this.prepAlert.set(alerts.find(a => a.key === 'PREP_DUE' && a.count > 0) ?? null);
+    });
+
     // The URL may ask for the Delivery Slots tab (#282).
     this.applyTab(parseQuery(this.route.snapshot.queryParamMap).tab ?? 'requests');
 
@@ -645,10 +728,11 @@ export class DistributionsAndDeliveriesIndexComponent implements OnInit, OnDestr
     // after this method). Filters in the URL win over saved ones (#282): a link is an explicit request.
     const fromUrl = parseQuery(this.route.snapshot.queryParamMap);
     const saved = fromUrl.hasFilters
-      ? { model: fromUrl.model, week: fromUrl.week, failed: fromUrl.failed, onHold: fromUrl.onHold }
+      ? { model: fromUrl.model, week: fromUrl.week, range: fromUrl.range, failed: fromUrl.failed, onHold: fromUrl.onHold }
       : this.readSavedFilters();
     this.filterModel = saved.model;
     this.quickWeek = saved.week;
+    this.quickRange = saved.range;
     this.quickFailed = saved.failed;
     this.quickOnHold = saved.onHold;
     try {
@@ -737,8 +821,8 @@ export class DistributionsAndDeliveriesIndexComponent implements OnInit, OnDestr
    * week that is no longer one of the offered buttons is dropped rather than silently
    * re-applied (#280: last month's week used to stick around with nothing lit).
    */
-  private readSavedFilters(): { model: any; week: string | null; failed: boolean; onHold: boolean } {
-    const fallback = { model: {is_sales: [false]}, week: null, failed: false, onHold: false };
+  private readSavedFilters(): { model: any; week: string | null; range: DateRange | null; failed: boolean; onHold: boolean } {
+    const fallback = { model: {is_sales: [false]}, week: null, range: null as DateRange | null, failed: false, onHold: false };
     try {
       const raw = JSON.parse(localStorage.getItem(`distributionsAndDeliveriesFilters-${this.tableId}`));
       if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return fallback;
@@ -748,7 +832,7 @@ export class DistributionsAndDeliveriesIndexComponent implements OnInit, OnDestr
         week = dateKey(new Date(collectionDateStart));
       }
       if (week && !this.weekButtons.some(b => b.key === week)) week = null;
-      return { model, week, failed: quick?.failed === true, onHold: quick?.onHold === true };
+      return { model, week, range: null, failed: quick?.failed === true, onHold: quick?.onHold === true };
     } catch (_) {
       return fallback;
     }

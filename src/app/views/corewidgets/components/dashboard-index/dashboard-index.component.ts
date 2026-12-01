@@ -16,6 +16,39 @@ import { KIT_STATUS } from '../kit-info/kit-info.component';
 import { NativeTableComponent, NativeTableRowDirective } from '@app/shared/modules/native-table/native-table.component';
 import { TableColumn, clientSource } from '@app/shared/modules/native-table/table-types';
 import { PostIndexComponent } from '../post-index/post-index.component';
+import { RouterLink } from '@angular/router';
+import { TaskAlert, TaskAlertService, alertLink, formatAlertDate, requestsLabel } from '@app/shared/services/task-alert.service';
+
+interface AlertCard {
+  key: string;
+  border: string;
+  text: string;
+  title: string;
+  count: string;
+  sub: string;
+  icon: string;
+  path: string;
+  queryParams: Record<string, string>;
+}
+
+function toCard(a: TaskAlert): AlertCard | null {
+  const link = alertLink(a);
+  if (!link || !(a.count > 0)) return null;
+  const count = requestsLabel(a.count);
+  switch (a.key) {
+    case 'PREP_DUE': {
+      const end = formatAlertDate(a.windowEnd);
+      return { key: a.key, border: 'warning', text: 'warning', title: end ? `To prep by ${end}` : 'To prep', count,
+        sub: 'Collection/delivery arranged, not prepped', icon: 'fa-box-open', ...link };
+    }
+    case 'INCOMPLETE_COLLECTION_DELIVERY':
+      return { key: a.key, border: 'danger', text: 'danger', title: 'Incomplete collection/deliveries', count,
+        sub: `Date passed ${a.thresholdDays ?? 7}+ days ago, still arranged`, icon: 'fa-hourglass-half', ...link };
+    default:
+      return { key: a.key, border: 'info', text: 'info', title: 'Ready, not booked', count,
+        sub: `Equalities done ${a.thresholdDays ?? 21}+ days ago`, icon: 'fa-calendar-times', ...link };
+  }
+}
 
 const QUERY_ENTITY = gql`
 query findAll {
@@ -56,19 +89,22 @@ query findAll {
     // OnPush: model and user are signals, so the page repaints with no zone.js (#115). It was
     // Eager and only repainted because zone.js re-checked it after the findAll promise.
     changeDetection: ChangeDetectionStrategy.OnPush,
-    imports: [NgbProgressbar, NativeTableComponent, NativeTableRowDirective, PostIndexComponent]
+    imports: [NgbProgressbar, NativeTableComponent, NativeTableRowDirective, PostIndexComponent, RouterLink]
 })
 export class DashboardIndexComponent implements OnInit, OnDestroy {
   sub: Subscription;
   readonly model = signal<any>(undefined);
   readonly user = signal<User | undefined>(undefined);
+  /** Task-alert cards (#278). Empty on any failure or when every count is zero: no row, no error. */
+  readonly alertCards = signal<AlertCard[]>([]);
   @Select(UserState.user) user$: Observable<User>;
 
   constructor(
     private activatedRoute: ActivatedRoute,
     private router: Router,
     private apollo: Apollo,
-    private auth: AuthenticationService
+    private auth: AuthenticationService,
+    private taskAlerts: TaskAlertService
   ) { }
 
   styles = {
@@ -125,6 +161,12 @@ export class DashboardIndexComponent implements OnInit, OnDestroy {
     this.queryRef.refetch(vars).then(res => {
       if (res.data) {
         this.model.set(this.normalizeData(res.data));
+        // One taskAlerts query per visit, and only once findAll has succeeded: a dead session then
+        // costs one failing operation, not two (invalid-grant-reauth.spec.ts bounds the token
+        // exchanges). Its own failure is swallowed in the service.
+        this.sub.add(this.taskAlerts.load().subscribe(alerts => {
+          this.alertCards.set(alerts.map(toCard).filter((c): c is AlertCard => !!c));
+        }));
       } else {
         this.model.set({});
       }

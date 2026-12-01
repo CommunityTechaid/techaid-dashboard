@@ -1,0 +1,41 @@
+<!-- Rendered as a tab inside the Admin Panel, so no breadcrumb/layout wrapper of its own. -->
+<div class="card shadow mb-4 mt-1">
+  <div class="card-header py-3">
+    <h6 class="m-0 fw-bold text-primary">Weekly task-alerts email</h6>
+  </div>
+  <div class="card-body">
+    <p class="text-muted small mb-4">
+      A weekly summary of the task alerts shown on the dashboard: requests to prep, incomplete
+      collection/deliveries, and requests that are ready but not booked.
+    </p>
+
+    @if (loading()) {
+      <div class="text-muted small">Loading task-alert settings…</div>
+    } @else if (unavailable()) {
+      <div class="alert alert-info mb-0" data-testid="task-alert-unavailable">
+        Task-alert settings will be available once the server update (techaid-server#331) is deployed.
+      </div>
+    } @else {
+      <div class="form-check form-switch mb-3">
+        <input class="form-check-input" type="checkbox" role="switch" id="digest-enabled" name="digestEnabled"
+          data-testid="task-alert-digest-enabled" [ngModel]="enabled()" (ngModelChange)="enabled.set($event)" />
+        <label class="form-check-label fw-bold" for="digest-enabled">Send the weekly email</label>
+      </div>
+
+      <div class="mb-4" style="max-width: 40rem">
+        <label class="form-label fw-bold" for="digest-recipients">Recipients</label>
+        <input id="digest-recipients" type="text" class="form-control" name="digestRecipients"
+          placeholder="name@example.org, team@example.org" autocomplete="off"
+          data-testid="task-alert-digest-recipients" [ngModel]="recipients()" (ngModelChange)="recipients.set($event)" />
+        <div class="form-text">
+          Comma-separated email addresses. Sent Thursdays 10:00 UK time. A Google group address works.
+        </div>
+      </div>
+
+      <button type="button" class="btn btn-primary" data-testid="task-alert-settings-save"
+        [disabled]="saving() || !dirty" (click)="save()">
+        Save
+      </button>
+    }
+  </div>
+</div>

@@ -4,6 +4,32 @@
       <h1 class="h3 mb-0 text-gray-800">Dashboard</h1>
       <a href="/" class="d-none d-sm-inline-block btn btn-sm btn-primary shadow-sm"><i class="fas fa-home fa-sm text-white-50"></i> Home</a>
     </div>
+    @if (alertCards().length) {
+      <div class="row" data-testid="task-alert-cards">
+        @for (c of alertCards(); track c.key) {
+          <div class="col-xl-4 col-md-6 mb-4">
+            <a [routerLink]="c.path" [queryParams]="c.queryParams" class="text-decoration-none d-block h-100"
+               [attr.data-testid]="'task-alert-' + c.key">
+              <div class="card shadow h-100 py-2" [class]="'border-left-' + c.border">
+                <div class="card-body">
+                  <div class="row g-0 align-items-center">
+                    <div class="col me-2">
+                      <div class="text-xs fw-bold text-uppercase mb-1" [class]="'text-' + c.text">{{c.title}}</div>
+                      <div class="h5 mb-0 fw-bold text-gray-800">{{c.count}}</div>
+                      <div class="small text-muted">{{c.sub}}</div>
+                      <div class="small fw-bold mt-1" [class]="'text-' + c.text">Show them &rarr;</div>
+                    </div>
+                    <div class="col-auto">
+                      <i class="fas fa-2x text-gray-300" [class]="c.icon"></i>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </a>
+          </div>
+        }
+      </div>
+    }
     <div class="row">
       <div class="col-xl-3 col-md-6 mb-4">
         <div class="card border-left-primary shadow h-100 py-2">

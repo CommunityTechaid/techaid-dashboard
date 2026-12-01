@@ -19,6 +19,24 @@
 
     <!-- Device Requests tab -->
     <div [hidden]="activeTab !== 'requests'">
+    @if (prepAlert(); as a) {
+      <div class="cta-alert cta-alert-warning mb-3" role="status" data-testid="prep-due-banner">
+        <i class="fas fa-box-open" aria-hidden="true"></i>
+        <div>
+          <h3>{{ requestsLabel(a.count) }} to prep by {{ formatAlertDate(a.windowEnd) }}</h3>
+          <ul class="mb-0 ps-3">
+            <li>
+              {{ a.count }} collect or deliver by {{ formatAlertDate(a.windowEnd) }} {{ formatAlertTime(a.windowEnd) }}
+              and don't have the prepped box ticked.
+              <a [routerLink]="[]" [queryParams]="prepQueryParams(a)" data-testid="prep-due-banner-link">Show them</a>
+            </li>
+            @if ((a.unassignedCount ?? 0) > 0) {
+              <li>{{ a.unassignedCount }} of those have fewer devices assigned than requested.</li>
+            }
+          </ul>
+        </div>
+      </div>
+    }
     <!-- Project Card Example -->
     <div class="card shadow mb-4">
       <div class="card-header py-3">
@@ -60,6 +78,13 @@
             class="btn btn-sm me-2 mb-2">
             {{btn.label}}
           </button>
+        }
+        @if (quickRange) {
+          <span class="badge text-bg-primary d-inline-flex align-items-center me-2 mb-2 py-2" data-testid="dnd-range-chip">
+            {{ rangeLabel }}
+            <button type="button" class="btn-close btn-close-white ms-2" aria-label="Clear custom date range"
+              data-testid="dnd-range-clear" (click)="clearRange()"></button>
+          </span>
         }
         @if (hasQuickFilter) {
           <button

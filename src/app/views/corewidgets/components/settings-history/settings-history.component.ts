@@ -60,7 +60,7 @@ export const SETTING_TYPES = [
   { value: 'BOROUGH_GROUP', label: 'Borough groups' },
   { value: 'BOROUGH_AVAILABILITY', label: 'Device availability' },
   { value: 'LIMIT_EXCEPTION', label: 'Limit exceptions' },
-  { value: 'ADMIN_CONFIG', label: 'Admin config (public-request switches & membership)' },
+  { value: 'ADMIN_CONFIG', label: 'Admin config (public-request switches, membership & task-alerts email)' },
   { value: 'DELIVERY_CONFIG', label: 'Delivery settings & days' },
   { value: 'DELIVERY_WINDOW', label: 'Delivery windows' },
   { value: 'DELIVERY_BLOCKED_DATE', label: 'Blocked delivery dates' },
@@ -74,6 +74,8 @@ const FIELD_LABELS: Record<string, string> = {
   maxPerReferee: 'limit per referrer',
   membershipOverLimitMode: 'over-limit mode',
   membershipGraceRequests: 'grace requests',
+  taskAlertDigestEnabled: 'weekly email',
+  taskAlertDigestRecipients: 'recipients',
   // Delivery configuration.
   enabled: 'enabled',
   leadTimeDays: 'lead time (days)',
@@ -121,6 +123,7 @@ function settingOf(c: SettingChange): string {
     case 'DELIVERY_DAY_BOROUGH':
       return `Boroughs delivered to on ${FULL_DAY_NAMES[Number(c.settingKey)] ?? c.settingKey}`;
     case 'ADMIN_CONFIG':
+      if (c.field.startsWith('taskAlertDigest')) return 'Weekly task-alerts email';
       return c.field.startsWith('membership') ? 'Membership settings' : 'Public request switches';
     default:
       return `${c.settingType} ${c.settingKey}`;
