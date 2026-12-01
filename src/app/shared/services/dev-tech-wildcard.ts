@@ -41,10 +41,12 @@ export const DEV_TECH_UI_PERMISSIONS: readonly string[] = [
 ];
 
 /**
- * Deliberately left out, as on the server: the Auth0 tenant is shared by every environment, so
- * user management in UAT can change production roles.
+ * Deliberately left out, as on the server (which also excludes write/delete of users): the Auth0
+ * tenant is shared by every environment, so user management in UAT can change production roles.
+ * Only permissions the dashboard actually checks belong here (staff-permissions-coverage.spec.ts
+ * scans for them).
  */
-export const DEV_TECH_EXCLUDED: readonly string[] = ['read:users', 'write:users', 'delete:users'];
+export const DEV_TECH_EXCLUDED: readonly string[] = ['read:users'];
 
 /** The permissions a token grants once `dev:tech` is expanded (when `wildcard` is on). */
 export function expandDevTech(permissions: readonly string[], wildcard: boolean): string[] {
