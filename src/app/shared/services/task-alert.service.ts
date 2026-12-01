@@ -70,9 +70,13 @@ export function requestsLabel(n: number): string {
   return n === 1 ? '1 request' : `${n} requests`;
 }
 
-/** Query params for the D&D page: the prep window, arranged and not yet prepped. */
+/**
+ * Query params for the D&D page: the prep window, arranged and not yet prepped. `sales=all` because
+ * the server counts commercial and non-commercial requests alike, while the D&D page otherwise
+ * defaults to non-commercial only, so the list would come up short of the card's count.
+ */
 export function prepDueQueryParams(a: TaskAlert): Record<string, string> {
-  const q: Record<string, string> = { prepped: 'no', status: 'PROCESSING_COLLECTION_DELIVERY_ARRANGED' };
+  const q: Record<string, string> = { prepped: 'no', status: 'PROCESSING_COLLECTION_DELIVERY_ARRANGED', sales: 'all' };
   if (a.windowStart) q['from'] = a.windowStart;
   if (a.windowEnd) q['to'] = a.windowEnd;
   return q;

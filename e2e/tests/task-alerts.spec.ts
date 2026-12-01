@@ -145,6 +145,7 @@ test.describe('task alerts @mocked', () => {
     expect(q.get('to')).toBe(WINDOW_END);
     expect(q.get('prepped')).toBe('no');
     expect(q.get('status')).toBe('PROCESSING_COLLECTION_DELIVERY_ARRANGED');
+    expect(q.get('sales')).toBe('all');
     expect(q.get('week')).toBeNull();
 
     const banner = page.getByTestId('prep-due-banner');
@@ -158,6 +159,7 @@ test.describe('task alerts @mocked', () => {
     const f = st.requestFilters.at(-1);
     expect(f.AND).toEqual([{ collectionDate: { _gte: WINDOW_START } }, { collectionDate: { _lte: WINDOW_END } }]);
     expect(f.isPrepped).toEqual({ _in: [false] });
+    expect(f.isSales).toBeUndefined();
     expect(f.status).toEqual({ _in: ['PROCESSING_COLLECTION_DELIVERY_ARRANGED'] });
 
     // The custom-range chip stands in for the week buttons and clears the range (and its URL params).
