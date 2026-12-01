@@ -25,13 +25,13 @@ const REQUEST_ROW = {
   deviceRequestItems: { phones: 0, tablets: 0, laptops: 1, allInOnes: 0, desktops: 0, commsDevices: 0, other: 0, broadbandHubs: 0 },
   kits: [], isPrepped: false,
   referringOrganisationContact: { id: 7, fullName: 'Referee 01', referringOrganisation: { id: 3, name: 'Org 01' } },
-  createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-02-01T00:00:00Z',
+  createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-02-01T00:00:00Z', statusUpdatedAt: '2026-03-05T14:30:00Z',
 };
 
-interface State { alertQueries: number; requestFilters: any[]; saves: any[] }
+interface State { alertQueries: number; requestFilters: any[]; requestSorts: any[]; saves: any[] }
 
 async function installMocks(page: Page, alerts: any[] | 'error'): Promise<State> {
-  const st: State = { alertQueries: 0, requestFilters: [], saves: [] };
+  const st: State = { alertQueries: 0, requestFilters: [], requestSorts: [], saves: [] };
   await page.addInitScript(() => {
     try {
       if (!sessionStorage.getItem('cta-test-cleared')) {
@@ -66,6 +66,7 @@ async function installMocks(page: Page, alerts: any[] | 'error'): Promise<State>
     }
     if (op === 'findAllDeviceRequests') {
       st.requestFilters.push(body.variables?.filter);
+      st.requestSorts.push(body.variables?.page?.sort);
       return ok({ deviceRequestConnection: { totalElements: 1, content: [REQUEST_ROW] } });
     }
     if (op === 'findTaskAlertSettings') {
@@ -237,6 +238,75 @@ test.describe('task alerts @mocked', () => {
     expect(f.collectionDate).toBeUndefined();
     expect(f.status).toBeUndefined();
     await expect(page.getByTestId('dr-date-chips')).toHaveCount(0);
+  });
+
+  test('Status since column shows statusUpdatedAt and its header sorts by it', async ({ page }) => {
+    const st = await installMocks(page, []);
+    await page.goto('/dashboard/device-requests');
+    const header = page.locator('th', { hasText: 'Status since' });
+    await expect(header).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByTestId('dr-status-since').first()).toContainText('5 Mar 2026', { timeout: 15_000 });
+    await expect.poll(() => st.requestSorts.length).toBeGreaterThan(0);
+    expect(st.requestSorts.at(-1)).toEqual([{ key: 'id', value: 'desc' }]);
+    await header.click();
+    await expect.poll(() => st.requestSorts.at(-1)).toEqual([{ key: 'statusUpdatedAt', value: 'asc' }]);
+    await header.click();
+    await expect.poll(() => st.requestSorts.at(-1)).toEqual([{ key: 'statusUpdatedAt', value: 'desc' }]);
+  });
+
+  test('table state saved before the Status since column existed still loads with the right sort', async ({ page }) => {
+    const st = await installMocks(page, []);
+    // Exactly what the shell stored when Status was column 8 of 10 (before the new column).
+    await page.addInitScript(() => {
+      try {
+        if (!sessionStorage.getItem('cta-test-seeded')) {
+          sessionStorage.setItem('cta-test-seeded', '1');
+          localStorage.setItem('cta-table_device-request-index_/dashboard/device-requests',
+            JSON.stringify({ time: Date.now(), page: 0, size: 10, term: '', order: { column: 8, dir: 'asc' } }));
+        }
+      } catch { /* ignore */ }
+    });
+    await page.goto('/dashboard/device-requests');
+    await expect(page.getByTestId('dr-status-since').first()).toBeVisible({ timeout: 15_000 });
+    expect(st.requestSorts[0]).toEqual([{ key: 'status', value: 'asc' }]);
+    await expect(page.locator('th', { hasText: /^\s*Status\s*$/ })).toHaveClass(/dt-ordering-asc/);
+    await expect(page.locator('th', { hasText: 'Status since' })).not.toHaveClass(/dt-ordering/);
+  });
+
+  test('device requests filter follows back/forward within the page', async ({ page }) => {
+    const st = await installMocks(page, []);
+    const A = `/dashboard/device-requests?status=PROCESSING_COLLECTION_DELIVERY_ARRANGED&collectionBefore=${encodeURIComponent(INCOMPLETE_CUTOFF)}`;
+    const B = `/dashboard/device-requests?status=PROCESSING_EQUALITIES_DATA_COMPLETE&statusBefore=${encodeURIComponent(READY_CUTOFF)}`;
+    await page.goto(A);
+    await expect(page.getByTestId('dr-chip-collection')).toBeVisible({ timeout: 15_000 });
+    await expect.poll(() => st.requestFilters.at(-1)?.collectionDate).toEqual({ _lt: INCOMPLETE_CUTOFF });
+
+    // An in-app navigation to a different filter URL (what following another alert link does):
+    // push the entry and tell the router, so the SAME component instance has to react.
+    await page.evaluate(url => {
+      history.pushState({}, '', url);
+      dispatchEvent(new PopStateEvent('popstate', { state: {} }));
+    }, B);
+    await expect(page.getByTestId('dr-chip-status')).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByTestId('dr-chip-collection')).toHaveCount(0);
+    await expect.poll(() => st.requestFilters.at(-1)?.statusUpdatedAt).toEqual({ _lt: READY_CUTOFF });
+    expect(st.requestFilters.at(-1).status).toEqual({ _in: ['PROCESSING_EQUALITIES_DATA_COMPLETE'] });
+    expect(st.requestFilters.at(-1).collectionDate).toBeUndefined();
+
+    await page.goBack();
+    await expect(page.getByTestId('dr-chip-collection')).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByTestId('dr-chip-status')).toHaveCount(0);
+    await expect.poll(() => st.requestFilters.at(-1)?.collectionDate).toEqual({ _lt: INCOMPLETE_CUTOFF });
+    expect(st.requestFilters.at(-1).status).toEqual({ _in: ['PROCESSING_COLLECTION_DELIVERY_ARRANGED'] });
+    expect(st.requestFilters.at(-1).statusUpdatedAt).toBeUndefined();
+    expect(new URL(page.url()).searchParams.get('collectionBefore')).toBe(INCOMPLETE_CUTOFF);
+
+    // Forward again, and no feedback loop: the request count settles.
+    await page.goForward();
+    await expect(page.getByTestId('dr-chip-status')).toBeVisible({ timeout: 15_000 });
+    const n = st.requestFilters.length;
+    await page.waitForTimeout(1000);
+    expect(st.requestFilters.length).toBe(n);
   });
 });
 

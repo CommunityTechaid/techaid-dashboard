@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, ChangeDetectorRef, Component, viewChild, ViewEncapsulation, Input, OnInit, OnDestroy } from '@angular/core';
+import { skip } from 'rxjs/operators';
 import { Observable, Subscription, from, Subject, concat, of, firstValueFrom } from 'rxjs';
 import { NgbModal, NgbTooltip } from '@ng-bootstrap/ng-bootstrap';
 import { ToastrService } from 'ngx-toastr';
@@ -128,6 +129,7 @@ query findAllDeviceRequests($page: PaginationInput, $numericterm: Long, $term: S
      isPrepped
      createdAt
      updatedAt
+     statusUpdatedAt
      ${request}
     }
   }
@@ -182,10 +184,16 @@ export class DeviceRequestIndexComponent implements OnInit, OnDestroy {
     { title: 'Created', key: 'createdAt' },
     { title: 'Updated', key: 'updatedAt' },
     { title: 'Status', key: 'status' },
+    // Saved table state stores the sort as a column INDEX. "Status since" sits after Status and
+    // before the unsortable "Is Prepped", so every index a user can have saved (0-8, sortable
+    // columns only) still names the same column; a stale 9 hits an unsortable header and the
+    // shell ignores it. Adding a sortable column anywhere before index 8 would need a migration.
+    { title: 'Status since', key: 'statusUpdatedAt' },
     { title: 'Is Prepped', sortable: false },
   ];
   source: TableSource<any>;
   sub: Subscription;
+  private urlSub: Subscription;
   selections = {};
   selected = [];
   @Select(CoreWidgetState.query) search$: Observable<string>;
@@ -371,6 +379,20 @@ export class DeviceRequestIndexComponent implements OnInit, OnDestroy {
     this.router.navigate([], { relativeTo: this.route, queryParams: q, queryParamsHandling: 'merge', replaceUrl: true });
   }
 
+  /**
+   * Browser back/forward, or a task-alert link followed while already on this page: make the
+   * filter, chips and table match the URL. Compares serialized params with the current state so
+   * the navigation our own syncUrl() performs (and an unchanged URL) is a no-op, never a loop.
+   */
+  private onUrlChange(p: ParamMap) {
+    const fromUrl = this.parseUrl(p);
+    const next = fromUrl ?? { model: { is_sales: [false] }, dates: { collectionBefore: null, statusBefore: null } };
+    const ser = (model: any, d: DateFilters) => JSON.stringify([(model?.status ?? []).join(','), d.collectionBefore, d.statusBefore]);
+    if (ser(next.model, next.dates) === ser(this.filterModel, this.dateFilters)) return;
+    this.dateFilters = next.dates;
+    this.applyFilter(next.model);
+  }
+
   clearDateFilter(which: keyof DateFilters) {
     this.dateFilters = { ...this.dateFilters, [which]: null };
     this.applyFilter(this.filterModel);
@@ -431,6 +453,9 @@ export class DeviceRequestIndexComponent implements OnInit, OnDestroy {
       this.grid()?.search(query);
     });
 
+    // Back/forward and in-page link changes. The first emission is the state just applied.
+    this.urlSub = this.route.queryParamMap.pipe(skip(1)).subscribe(p => this.onUrlChange(p));
+
     this.source = async (q) => {
       const vars = {
         page: {
@@ -477,6 +502,7 @@ export class DeviceRequestIndexComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy() {
+    this.urlSub?.unsubscribe();
     if (this.sub) {
       this.sub.unsubscribe();
     }
