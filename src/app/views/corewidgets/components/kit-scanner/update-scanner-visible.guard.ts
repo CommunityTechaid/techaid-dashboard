@@ -3,6 +3,7 @@ import { CanActivateFn, Router } from '@angular/router';
 import { catchError, combineLatest, map, of, take } from 'rxjs';
 import { AuthenticationService } from '@app/shared/services/authentication.service';
 import { FeatureFlagService, UPDATE_SCANNER_FLAG } from '@app/shared/services/feature-flag.service';
+import { permissionsFromToken } from '@app/shared/services/token-permissions';
 
 /** Authority that has always been allowed to change device statuses in bulk. */
 const BULK_EDIT_AUTHORITY = 'app:bulkedit';
@@ -44,13 +45,3 @@ export const updateScannerVisibleGuard: CanActivateFn = () => {
     map(allowed => allowed || router.parseUrl('/dashboard')),
   );
 };
-
-/** Read the `permissions` claim out of a JWT payload, mirroring user.state.ts. */
-function permissionsFromToken(token: string): string[] {
-  try {
-    const payload = JSON.parse(atob(token.split('.')[1]));
-    return Array.isArray(payload?.permissions) ? payload.permissions : [];
-  } catch {
-    return [];
-  }
-}

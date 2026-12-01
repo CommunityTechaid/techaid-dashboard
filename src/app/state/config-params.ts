@@ -14,4 +14,9 @@ export interface ConfigParams {
     turnstile_site_key?: string;
     /** Prototype flag: gates the scan-driven device prep-mode UI + route (off in prod). */
     feature_prep_mode?: boolean;
+    /**
+     * Treat the `dev:tech` permission as near-full access when deciding which screens to show
+     * (see shared/services/dev-tech-wildcard.ts). Never true in production.
+     */
+    dev_tech_wildcard?: boolean;
 }

@@ -3,6 +3,7 @@ import { LoginUser, LogoutUser } from './actions/user.actions';
 import { Injectable } from '@angular/core';
 import { AuthenticationService } from '@app/shared/services/authentication.service';
 import { tap, first, filter } from 'rxjs/operators';
+import { permissionsFromToken } from '@app/shared/services/token-permissions';
 
 export interface UserStateModel {
    user: User;
@@ -64,9 +65,7 @@ export class UserState implements NgxsOnInit {
             ctx.patchState({user: new User(u)});
             this.auth.getTokenSilently$().pipe(first()).subscribe({
                 next: (data) => {
-                    const parts = data.split('.');
-                    const token = JSON.parse(atob(parts[1]));
-                    u.permissions = token.permissions || [];
+                    u.permissions = permissionsFromToken(data);
                     ctx.patchState({user: new User(u)});
                 },
                 error: () => {}
