@@ -41,6 +41,9 @@ function toCard(a: TaskAlert): AlertCard | null {
       return { key: a.key, border: 'warning', text: 'warning', title: end ? `To prep by ${end}` : 'To prep', count,
         sub: 'Collection/delivery arranged, not prepped', icon: 'fa-box-open', ...link };
     }
+    case 'PREPPED_FEWER_DEVICES':
+      return { key: a.key, border: 'primary', text: 'primary', title: 'Fewer devices than expected', count,
+        sub: 'Prepped, fewer devices assigned than requested', icon: 'fa-laptop', ...link };
     case 'INCOMPLETE_COLLECTION_DELIVERY':
       return { key: a.key, border: 'danger', text: 'danger', title: 'Incomplete collection/deliveries', count,
         sub: `Date passed ${a.thresholdDays ?? 7}+ days ago, still arranged`, icon: 'fa-hourglass-half', ...link };

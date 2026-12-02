@@ -1,5 +1,5 @@
 /**
- * Task alerts (dashboard #278, server epic techaid-server#331): the three smart-link cards on the
+ * Task alerts (dashboard #278, server epic techaid-server#331): the four smart-link cards on the
  * landing page, the persistent PREP_DUE banner on Distributions & Deliveries, the `from`/`to` range
  * params there, the `status` / `collectionBefore` / `statusBefore` params on the Device Requests
  * list, and the weekly-email settings tab in the Admin Panel.
@@ -16,6 +16,7 @@ const INCOMPLETE_CUTOFF = '2026-11-24T21:00:00.000Z';
 const READY_CUTOFF = '2026-11-10T21:00:00.000Z';
 
 const PREP = { key: 'PREP_DUE', count: 12, windowStart: WINDOW_START, windowEnd: WINDOW_END, cutoff: null, thresholdDays: null, unassignedCount: 3 };
+const FEWER = { key: 'PREPPED_FEWER_DEVICES', count: 2, windowStart: WINDOW_START, windowEnd: WINDOW_END, cutoff: null, thresholdDays: null, unassignedCount: null };
 const INCOMPLETE = { key: 'INCOMPLETE_COLLECTION_DELIVERY', count: 4, windowStart: null, windowEnd: null, cutoff: INCOMPLETE_CUTOFF, thresholdDays: 7, unassignedCount: null };
 const READY = { key: 'READY_NOT_BOOKED', count: 1, windowStart: null, windowEnd: null, cutoff: READY_CUTOFF, thresholdDays: 21, unassignedCount: null };
 
@@ -82,8 +83,8 @@ async function installMocks(page: Page, alerts: any[] | 'error'): Promise<State>
 }
 
 test.describe('task alerts @mocked', () => {
-  test('landing page shows the three cards with the approved wording', async ({ page }) => {
-    const st = await installMocks(page, [PREP, INCOMPLETE, READY]);
+  test('landing page shows the four cards in server order with the approved wording', async ({ page }) => {
+    const st = await installMocks(page, [PREP, FEWER, INCOMPLETE, READY]);
     await page.goto('/');
     const prep = page.getByTestId('task-alert-PREP_DUE');
     await expect(prep).toContainText('To prep by Fri 11 Dec', { timeout: 15_000 });
@@ -92,6 +93,13 @@ test.describe('task alerts @mocked', () => {
     await expect(prep).toContainText('Show them');
     await expect(prep.locator('.card')).toHaveClass(/border-left-warning/);
     await expect(prep.locator('.fa-box-open')).toHaveCount(1);
+
+    const fewer = page.getByTestId('task-alert-PREPPED_FEWER_DEVICES');
+    await expect(fewer).toContainText('Fewer devices than expected');
+    await expect(fewer).toContainText('2 requests');
+    await expect(fewer).toContainText('Prepped, fewer devices assigned than requested');
+    await expect(fewer.locator('.card')).toHaveClass(/border-left-primary/);
+    await expect(fewer.locator('.fa-laptop')).toHaveCount(1);
 
     const inc = page.getByTestId('task-alert-INCOMPLETE_COLLECTION_DELIVERY');
     await expect(inc).toContainText('Incomplete collection/deliveries');
@@ -107,8 +115,33 @@ test.describe('task alerts @mocked', () => {
     await expect(ready).toContainText('Equalities done 21+ days ago');
     await expect(ready.locator('.card')).toHaveClass(/border-left-info/);
     await expect(ready.locator('.fa-calendar-times')).toHaveCount(1);
+    const order = await page.locator('[data-testid^="task-alert-"]:not([data-testid="task-alert-cards"])').evaluateAll(
+      els => els.map(e => e.getAttribute('data-testid')));
+    expect(order).toEqual(['task-alert-PREP_DUE', 'task-alert-PREPPED_FEWER_DEVICES', 'task-alert-INCOMPLETE_COLLECTION_DELIVERY', 'task-alert-READY_NOT_BOOKED']);
     // One well-defined query per visit.
     expect(st.alertQueries).toBe(1);
+  });
+
+  test('fewer-devices card lands on D&D listing prepped, arranged requests in the prep window', async ({ page }) => {
+    const st = await installMocks(page, [PREP, FEWER]);
+    await page.goto('/');
+    await page.getByTestId('task-alert-PREPPED_FEWER_DEVICES').click();
+    await expect(page).toHaveURL(/\/dashboard\/distributions-and-deliveries\?/);
+    const q = new URL(page.url()).searchParams;
+    expect(q.get('from')).toBe(WINDOW_START);
+    expect(q.get('to')).toBe(WINDOW_END);
+    expect(q.get('prepped')).toBe('yes');
+    expect(q.get('status')).toBe('PROCESSING_COLLECTION_DELIVERY_ARRANGED');
+    expect(q.get('sales')).toBe('all');
+    await expect.poll(() => st.requestFilters.length).toBeGreaterThan(0);
+    expect(st.requestFilters.at(-1).isPrepped).toEqual({ _in: [true] });
+  });
+
+  test('a key this client does not know is skipped', async ({ page }) => {
+    await installMocks(page, [PREP, { ...READY, key: 'SOMETHING_NEW' }]);
+    await page.goto('/');
+    await expect(page.getByTestId('task-alert-PREP_DUE')).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByTestId('task-alert-SOMETHING_NEW')).toHaveCount(0);
   });
 
   test('a zero-count card is hidden; all zero (or a failed query) shows no row and no error', async ({ page }) => {
