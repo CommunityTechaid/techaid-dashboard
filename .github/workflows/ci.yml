@@ -80,10 +80,10 @@ jobs:
     # The tag MUST match @playwright/test in package-lock.json; the first step below enforces it.
     # When Dependabot bumps @playwright/test, bump this tag in the same PR.
     container:
-      image: mcr.microsoft.com/playwright:v1.65.0-noble
+      image: mcr.microsoft.com/playwright:v1.65.1-noble
       options: --ipc=host
     env:
-      PLAYWRIGHT_IMAGE_VERSION: '1.65.0'
+      PLAYWRIGHT_IMAGE_VERSION: '1.65.1'
     steps:
       - uses: actions/checkout@v4
 
