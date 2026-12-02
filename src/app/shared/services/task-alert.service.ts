@@ -4,7 +4,7 @@ import gql from 'graphql-tag';
 import { Observable, of } from 'rxjs';
 import { catchError, map } from 'rxjs/operators';
 
-export type TaskAlertKey = 'PREP_DUE' | 'INCOMPLETE_COLLECTION_DELIVERY' | 'READY_NOT_BOOKED';
+export type TaskAlertKey = 'PREP_DUE' | 'PREPPED_FEWER_DEVICES' | 'INCOMPLETE_COLLECTION_DELIVERY' | 'READY_NOT_BOOKED';
 
 export interface TaskAlert {
   key: TaskAlertKey | string;
@@ -71,12 +71,13 @@ export function requestsLabel(n: number): string {
 }
 
 /**
- * Query params for the D&D page: the prep window, arranged and not yet prepped. `sales=all` because
+ * Query params for the D&D page: the prep window, arranged, and not yet prepped (or prepped, for
+ * PREPPED_FEWER_DEVICES). `sales=all` because
  * the server counts commercial and non-commercial requests alike, while the D&D page otherwise
  * defaults to non-commercial only, so the list would come up short of the card's count.
  */
-export function prepDueQueryParams(a: TaskAlert): Record<string, string> {
-  const q: Record<string, string> = { prepped: 'no', status: 'PROCESSING_COLLECTION_DELIVERY_ARRANGED', sales: 'all' };
+export function prepDueQueryParams(a: TaskAlert, prepped: 'yes' | 'no' = 'no'): Record<string, string> {
+  const q: Record<string, string> = { prepped, status: 'PROCESSING_COLLECTION_DELIVERY_ARRANGED', sales: 'all' };
   if (a.windowStart) q['from'] = a.windowStart;
   if (a.windowEnd) q['to'] = a.windowEnd;
   return q;
@@ -87,6 +88,10 @@ export function alertLink(a: TaskAlert): { path: string; queryParams: Record<str
   switch (a.key) {
     case 'PREP_DUE':
       return { path: '/dashboard/distributions-and-deliveries', queryParams: prepDueQueryParams(a) };
+    case 'PREPPED_FEWER_DEVICES':
+      // D&D cannot filter on "fewer devices", so this lists every prepped request in the window; the
+      // allocated/requested badges on each row show which ones are short.
+      return { path: '/dashboard/distributions-and-deliveries', queryParams: prepDueQueryParams(a, 'yes') };
     case 'INCOMPLETE_COLLECTION_DELIVERY':
       return {
         path: '/dashboard/device-requests',
