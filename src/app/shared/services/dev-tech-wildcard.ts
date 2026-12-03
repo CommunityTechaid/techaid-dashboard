@@ -23,6 +23,7 @@ export const DEV_TECH_UI_PERMISSIONS: readonly string[] = [
   'read:donors',
   'write:donors',
   'delete:donors',
+  'admin:donors',
   'read:kits',
   'write:kits',
   'delete:kits',
