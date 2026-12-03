@@ -43,8 +43,9 @@ export class TaskAlertService {
 
   load(): Observable<TaskAlert[]> {
     return this.apollo.query<{ taskAlerts: TaskAlert[] }>({ query: TASK_ALERTS_QUERY, fetchPolicy: 'network-only' }).pipe(
-      // Copy out of the frozen Apollo result; hide zero-count entries.
-      map(r => (r.data?.taskAlerts ?? []).map(a => ({ ...a })).filter(a => a.count > 0)),
+      // Copy out of the frozen Apollo result. Zero counts are kept: the landing-page cards always show
+      // (ops manager, 3 Dec 2026); the D&D banner drops a zero itself.
+      map(r => (r.data?.taskAlerts ?? []).map(a => ({ ...a }))),
       catchError(() => of([] as TaskAlert[])),
     );
   }
