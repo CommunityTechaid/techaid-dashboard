@@ -11,6 +11,11 @@
  *  - AUTO is not implemented server-side, so selecting it must surface an explicit warning
  *    rather than silently look like a working third state.
  *
+ * Stock-based availability (issue #353, flag `stock-based-availability`) is covered in the second
+ * describe at the bottom. The mock plays the PART of the server for it: with the flag off it is a
+ * server that predates the feature and rejects `offered`, `stockLevels` and `stockThresholds` as
+ * unknown, so the flag-off path cannot start sending them without a test going red.
+ *
  * @mocked — every GraphQL operation is page.route-stubbed and the Auth0 cache is written
  * directly, so no token is needed.
  */
@@ -89,19 +94,64 @@ interface MockOpts {
   organisations?: { id: string; name: string }[];
   /** The global (service-wide) offer. Defaults to everything on. */
   adminConfig?: Record<string, unknown> | null;
+  /** `stock-based-availability`. Off (default) also makes this a server without the stock schema. */
+  stockFlag?: boolean;
+  /** What `stockLevels` returns. Defaults to STOCK_LEVELS. */
+  stockLevels?: StockLevelRow[];
+  /** While true `stockLevels` replies with a GraphQL error. May be flipped mid-test. */
+  stockFailing?: { value: boolean };
+  /** Every request body, in order, for "was X ever asked for?" assertions. */
+  capturedBodies?: string[];
 }
+
+interface StockLevelRow {
+  deviceType: string;
+  inStock: number;
+  minimum: number | null;
+  state: 'OPEN' | 'CLOSED' | 'NO_MINIMUM';
+}
+
+/** Server-shaped `stockLevels.levels`, in DeviceType declaration order, all eight types. */
+const STOCK_LEVELS: StockLevelRow[] = [
+  { deviceType: 'laptops', inStock: 12, minimum: 10, state: 'OPEN' },
+  { deviceType: 'phones', inStock: 4, minimum: 10, state: 'CLOSED' },
+  { deviceType: 'tablets', inStock: 7, minimum: null, state: 'NO_MINIMUM' },
+  // Not shown in the card (no row on the matrix), but it holds a minimum that a save must keep.
+  { deviceType: 'allInOnes', inStock: 1, minimum: 3, state: 'CLOSED' },
+  { deviceType: 'desktops', inStock: 0, minimum: null, state: 'NO_MINIMUM' },
+  { deviceType: 'commsDevices', inStock: 30, minimum: null, state: 'NO_MINIMUM' },
+  { deviceType: 'broadbandHubs', inStock: 2, minimum: null, state: 'NO_MINIMUM' },
+  { deviceType: 'other', inStock: 0, minimum: null, state: 'NO_MINIMUM' },
+];
+
+const STOCK_FIELD_REJECTION = (field: string) => ({
+  errors: [{ message: `Validation error (FieldUndefined@[${field}]) : Field '${field}' is undefined` }],
+});
 
 async function installMocks(page: Page, opts: MockOpts = {}): Promise<void> {
   const groups = opts.groups ?? seedGroups();
   const exceptions = opts.exceptions ?? [];
   const organisations = opts.organisations ?? [{ id: '10', name: 'Example Org' }];
+  const stockLevels = opts.stockLevels ?? STOCK_LEVELS;
+
+  /** `DeviceAvailability.offered`: ON/OFF as stored; AUTO only with a minimum and enough stock. */
+  const resolveOffered = (deviceType: string, mode: string): boolean => {
+    if (mode === 'ON') return true;
+    if (mode !== 'AUTO') return false;
+    const level = stockLevels.find((l) => l.deviceType === deviceType);
+    return !!level && level.minimum !== null && level.inStock >= level.minimum;
+  };
 
   await page.route('**/graphql', async (route) => {
     const body = route.request().postData() ?? '';
+    opts.capturedBodies?.push(body);
 
     if (body.includes('SaveBoroughAvailability')) {
       opts.capturedSaves?.push(body);
       const parsed = JSON.parse(body);
+      if (!opts.stockFlag && body.includes('stockThresholds')) {
+        return fulfillJson(route, STOCK_FIELD_REJECTION('stockThresholds'));
+      }
       return fulfillJson(route, { data: { saveBoroughAvailability: parsed.variables?.data?.groups ?? [] } });
     }
     if (body.includes('SearchReferringOrganisations')) {
@@ -127,20 +177,40 @@ async function installMocks(page: Page, opts: MockOpts = {}): Promise<void> {
       }
       return fulfillJson(route, { data: { referringOrganisationsConnection: { content: organisations } } });
     }
+    if (body.includes('StockLevelsAdmin')) {
+      if (!opts.stockFlag) return fulfillJson(route, STOCK_FIELD_REJECTION('stockLevels'));
+      if (opts.stockFailing?.value) return fulfillJson(route, { errors: [{ message: 'stock boom' }] });
+      return fulfillJson(route, {
+        data: { stockLevels: { countedAt: '2026-12-03T14:32:00Z', levels: stockLevels } },
+      });
+    }
     if (body.includes('BoroughAvailabilityAdmin')) {
       if (opts.loadError) {
         return fulfillJson(route, { errors: [{ message: opts.loadError }] });
       }
+      // The schema field, not whatever the client asked for: `offered` exists only on a server
+      // that has the stock feature, and is returned only when selected.
+      const wantsOffered = body.includes('offered');
+      if (wantsOffered && !opts.stockFlag) return fulfillJson(route, STOCK_FIELD_REJECTION('availability/offered'));
       return fulfillJson(route, {
         data: {
-          boroughGroups: groups,
+          boroughGroups: groups.map((g) => ({
+            ...g,
+            availability: g.availability.map((a) =>
+              wantsOffered ? { ...a, offered: resolveOffered(a.deviceType, a.mode) } : a,
+            ),
+          })),
           referrerLimitExceptions: exceptions,
           adminConfig: opts.adminConfig ?? GLOBALS_ALL_ON,
         },
       });
     }
     if (body.includes('featureFlagsPublic')) {
-      return fulfillJson(route, { data: { featureFlagsPublic: [] } });
+      return fulfillJson(route, {
+        data: {
+          featureFlagsPublic: opts.stockFlag ? [{ key: 'stock-based-availability', enabled: true }] : [],
+        },
+      });
     }
     if (body.includes('adminConfig')) {
       return fulfillJson(route, {
@@ -565,5 +635,265 @@ test.describe("device availability global row @mocked", () => {
     // The matrix itself did not change, so the borough half must not have been sent — the two
     // records are saved independently to keep the ordinary save a single call.
     expect(capturedSaves).toHaveLength(0);
+  });
+});
+
+
+/**
+ * Stock-based availability (#353). Contract: techaid-server#71 — `stockLevels`,
+ * `DeviceAvailability.offered`, `saveBoroughAvailability(stockThresholds)`.
+ *
+ * Two things are load-bearing and have their own tests:
+ *  - flag off must leave the tab byte-for-byte what a server without the feature can serve: no
+ *    `offered`, no `stockLevels` request, no `stockThresholds` (that server rejects unknown fields,
+ *    and the mock above rejects them too); and
+ *  - a failed `stockLevels` read must not leave Save enabled with blank minimums, because
+ *    `stockThresholds` is the complete set and the server clears every type that is not listed.
+ */
+test.describe('borough availability stock-based @mocked', () => {
+  test.beforeEach(async ({ page }) => {
+    await loginWith(page, ['app:admin']);
+  });
+
+  /** Tower Hamlets with laptops AUTO (12 in stock, minimum 10: open), phones AUTO (4 < 10:
+   *  closed) and tablets AUTO (no minimum), the rest as the seed. */
+  function autoGroups() {
+    const groups = seedGroups();
+    const modes: Record<string, string> = { laptops: 'AUTO', phones: 'AUTO', tablets: 'AUTO' };
+    groups[1].availability = groups[1].availability.map((a) => ({ ...a, mode: modes[a.deviceType] ?? a.mode }));
+    return groups;
+  }
+
+  const minInput = (page: Page, key: string) => page.locator(`[data-testid="stock-min-${key}"]`);
+
+  test('flag off: no card, no stockLevels request, nothing new in the load or the save', async ({ page }) => {
+    test.setTimeout(60_000);
+    const capturedBodies: string[] = [];
+    const capturedSaves: string[] = [];
+    await installMocks(page, { capturedBodies, capturedSaves });
+    await openAvailabilityTab(page);
+
+    await expect(page.locator('[data-testid="stock-card"]')).toHaveCount(0);
+    expect(capturedBodies.some((b) => b.includes('StockLevelsAdmin') || b.includes('stockLevels'))).toBe(false);
+    const load = capturedBodies.find((b) => b.includes('BoroughAvailabilityAdmin'))!;
+    expect(load).not.toContain('offered');
+
+    // The existing wording stands.
+    await cell(page, '2', 'phones').click();
+    await page.locator('[data-testid="mode-auto"]').click();
+    await expect(page.locator('[data-testid="cell-editor"]')).toContainText('Not stock-tracked yet');
+    await expect(page.locator('[data-testid="auto-warning-2"]')).toContainText(/not yet implemented/i);
+
+    await page.locator('[data-testid="save-availability"]').click();
+    await expect.poll(() => capturedSaves.length).toBe(1);
+    expect(capturedSaves[0]).not.toContain('stockThresholds');
+    await expect(page.locator('#toast-container')).toContainText('Availability saved');
+  });
+
+  test('flag on: the card shows counts, states and when they were counted', async ({ page }) => {
+    test.setTimeout(60_000);
+    await installMocks(page, { stockFlag: true });
+    await openAvailabilityTab(page);
+
+    await expect(page.locator('[data-testid="stock-card"]')).toBeVisible();
+    await expect(page.locator('[data-testid="stock-counted-at"]')).toContainText(/Stock counted at \d\d:\d\d/);
+    await expect(page.getByRole('button', { name: /Refresh counts/ })).toBeVisible();
+
+    await expect(page.locator('[data-testid="stock-count-laptops"]')).toHaveText('12');
+    await expect(page.locator('[data-testid="stock-count-phones"]')).toHaveText('4');
+    await expect(minInput(page, 'laptops')).toHaveValue('10');
+    await expect(minInput(page, 'tablets')).toHaveValue('');
+    await expect(page.locator('[data-testid="stock-state-laptops"]')).toContainText('Open');
+    await expect(page.locator('[data-testid="stock-state-phones"]')).toContainText('Closed');
+    await expect(page.locator('[data-testid="stock-state-tablets"]')).toContainText('No minimum');
+
+    // One row per matrix column; all-in-ones and other have no column so no row.
+    await expect(page.locator('[data-testid^="stock-row-"]')).toHaveCount(6);
+    await expect(page.locator('[data-testid="stock-row-allInOnes"]')).toHaveCount(0);
+    // Real labelled inputs.
+    await expect(page.getByLabel('Minimum Phones in stock needed to offer')).toBeVisible();
+  });
+
+  test('editing a minimum stages it; save sends stockThresholds with the groups; hidden types are kept', async ({ page }) => {
+    test.setTimeout(60_000);
+    const capturedSaves: string[] = [];
+    await installMocks(page, { stockFlag: true, capturedSaves });
+    await openAvailabilityTab(page);
+
+    await expect(page.locator('[data-testid="unsaved-count"]')).toHaveCount(0);
+    await minInput(page, 'phones').fill('3');
+
+    await expect(page.locator('[data-testid="unsaved-count"]')).toContainText('1 unsaved change');
+    await expect(page.locator('[data-testid="save-availability"]')).toBeEnabled();
+    // The badge follows the staged minimum (4 in stock >= 3).
+    await expect(page.locator('[data-testid="stock-state-phones"]')).toContainText('Open');
+    expect(capturedSaves).toHaveLength(0);
+
+    // A matrix edit and a minimum edit count together.
+    await cell(page, '2', 'phones').click();
+    await page.locator('[data-testid="mode-auto"]').click();
+    await expect(page.locator('[data-testid="unsaved-count"]')).toContainText('2 unsaved changes');
+
+    // Clearing it (empty = no minimum) is a staged change too.
+    await minInput(page, 'tablets').fill('5');
+    await minInput(page, 'laptops').fill('');
+    await expect(page.locator('[data-testid="unsaved-count"]')).toContainText('4 unsaved changes');
+
+    await page.locator('[data-testid="save-availability"]').click();
+    await expect.poll(() => capturedSaves.length).toBe(1);
+    const data = JSON.parse(capturedSaves[0]).variables.data;
+    expect(data.groups.map((g: any) => g.id).sort()).toEqual(['1', '2']);
+    expect(data.groups.find((g: any) => g.id === '2').availability.find((a: any) => a.deviceType === 'phones').mode).toBe('AUTO');
+    const byType = Object.fromEntries(data.stockThresholds.map((t: any) => [t.deviceType, t.minimum]));
+    expect(byType).toMatchObject({
+      laptops: null, // emptied
+      phones: 3,
+      tablets: 5,
+      desktops: null,
+      commsDevices: null,
+      broadbandHubs: null,
+      // Not on screen, but the server clears unlisted types: it must be sent back unchanged.
+      allInOnes: 3,
+    });
+    await expect(page.locator('#toast-container')).toContainText('Availability saved');
+  });
+
+  test('a minimum-only edit is saveable, and setting it back clears the unsaved state', async ({ page }) => {
+    test.setTimeout(60_000);
+    const capturedSaves: string[] = [];
+    await installMocks(page, { stockFlag: true, capturedSaves });
+    await openAvailabilityTab(page);
+
+    await minInput(page, 'phones').fill('11');
+    await expect(page.locator('[data-testid="unsaved-count"]')).toBeVisible();
+    await minInput(page, 'phones').fill('10');
+    await expect(page.locator('[data-testid="unsaved-count"]')).toHaveCount(0);
+    await expect(page.locator('[data-testid="save-availability"]')).toBeDisabled();
+
+    await minInput(page, 'phones').fill('11');
+    await page.locator('[data-testid="save-availability"]').click();
+    await expect.poll(() => capturedSaves.length).toBe(1);
+    const sent = JSON.parse(capturedSaves[0]).variables.data;
+    expect(sent.stockThresholds.find((t: any) => t.deviceType === 'phones').minimum).toBe(11);
+  });
+
+  test('Discard reverts staged minimums', async ({ page }) => {
+    test.setTimeout(60_000);
+    const capturedSaves: string[] = [];
+    await installMocks(page, { stockFlag: true, capturedSaves });
+    await openAvailabilityTab(page);
+
+    await minInput(page, 'phones').fill('99');
+    await expect(page.locator('[data-testid="unsaved-count"]')).toBeVisible();
+
+    page.once('dialog', (dialog) => dialog.accept());
+    await page.getByRole('button', { name: 'Discard' }).click();
+
+    await expect(page.locator('[data-testid="unsaved-count"]')).toHaveCount(0);
+    await expect(minInput(page, 'phones')).toHaveValue('10');
+    expect(capturedSaves).toHaveLength(0);
+  });
+
+  test('a negative minimum is rejected client-side and nothing is sent', async ({ page }) => {
+    test.setTimeout(60_000);
+    const capturedSaves: string[] = [];
+    await installMocks(page, { stockFlag: true, capturedSaves });
+    await openAvailabilityTab(page);
+
+    await minInput(page, 'phones').fill('-2');
+    await expect(minInput(page, 'phones')).toHaveClass(/is-invalid/);
+    await page.locator('[data-testid="save-availability"]').click();
+    await expect(page.locator('#toast-container')).toContainText('whole number of 0 or more');
+    expect(capturedSaves).toHaveLength(0);
+  });
+
+  test('Auto cells show open or closed from the server-resolved `offered`', async ({ page }) => {
+    test.setTimeout(60_000);
+    await installMocks(page, { stockFlag: true, groups: autoGroups() });
+    await openAvailabilityTab(page);
+
+    const laptops = cell(page, '2', 'laptops');
+    await expect(laptops).toHaveAttribute('data-auto-state', 'open');
+    await expect(laptops).toHaveAttribute('aria-label', 'Laptops in Tower Hamlets: Auto: 12 in stock, minimum 10 \u2014 offered');
+    await expect(laptops.locator('.badge')).toHaveClass(/bg-info/);
+
+    const phones = cell(page, '2', 'phones');
+    await expect(phones).toHaveAttribute('data-auto-state', 'closed');
+    await expect(phones).toHaveAttribute('aria-label', 'Phones in Tower Hamlets: Auto: 4 in stock, minimum 10 \u2014 closed');
+    // Closed is a dashed outline, not just a different colour.
+    await expect(phones.locator('.badge')).toHaveClass(/chip-auto-closed/);
+    await expect(phones.locator('.badge')).toHaveCSS('border-top-style', 'dashed');
+    await expect(phones.locator('.badge i')).toHaveClass(/fa-bolt/);
+
+    await expect(cell(page, '2', 'tablets')).toHaveAttribute('aria-label', 'Tablets in Tower Hamlets: Auto: no minimum set \u2014 closed');
+    // Non-AUTO cells keep their plain labels.
+    await expect(cell(page, '1', 'laptops')).toHaveAttribute('aria-label', /: ON$/);
+  });
+
+  test('Auto with no minimum keeps its warnings; Auto with a minimum does not', async ({ page }) => {
+    test.setTimeout(60_000);
+    await installMocks(page, { stockFlag: true, groups: autoGroups() });
+    await openAvailabilityTab(page);
+
+    // Tablets is AUTO with no minimum: the group alert and the editor line both say so.
+    const warning = page.locator('[data-testid="auto-warning-2"]');
+    await expect(warning).toBeVisible();
+    await expect(warning).toContainText('no minimum');
+    await expect(warning).not.toContainText('not yet implemented');
+    await cell(page, '2', 'tablets').click();
+    await expect(page.locator('[data-testid="auto-no-minimum"]')).toContainText(
+      'Set a minimum in Stock-based availability below, or this stays closed.',
+    );
+
+    // Giving it one removes both, and the editor explains the live state instead.
+    await minInput(page, 'tablets').fill('5');
+    await expect(warning).toHaveCount(0);
+    await expect(page.locator('[data-testid="auto-no-minimum"]')).toHaveCount(0);
+    await expect(page.locator('[data-testid="auto-explainer"]')).toContainText('7 in stock now');
+    await expect(page.locator('[data-testid="auto-explainer"]')).toContainText('offered');
+    await expect(page.locator('[data-testid="cell-editor"]')).not.toContainText('Not stock-tracked yet');
+    // And the chip follows the staged minimum.
+    await expect(cell(page, '2', 'tablets')).toHaveAttribute('data-auto-state', 'open');
+  });
+
+  test('a failed stockLevels read blocks Save until it is retried', async ({ page }) => {
+    test.setTimeout(60_000);
+    const capturedSaves: string[] = [];
+    const stockFailing = { value: true };
+    await installMocks(page, { stockFlag: true, capturedSaves, stockFailing });
+    await openAvailabilityTab(page);
+
+    await expect(page.locator('[data-testid="stock-load-error"]')).toBeVisible();
+    await expect(page.locator('[data-testid="stock-table"]')).toHaveCount(0);
+
+    // The matrix itself loaded, so it can be edited \u2014 but not saved with unknown minimums.
+    await cell(page, '2', 'phones').click();
+    await page.locator('[data-testid="mode-on"]').click();
+    await expect(page.locator('[data-testid="unsaved-count"]')).toBeVisible();
+    await expect(page.locator('[data-testid="save-availability"]')).toBeDisabled();
+    await page.locator('[data-testid="save-availability"]').dispatchEvent('click');
+    await page.waitForTimeout(500);
+    expect(capturedSaves).toHaveLength(0);
+
+    stockFailing.value = false;
+    await page.locator('[data-testid="stock-retry"]').click();
+    await expect(page.locator('[data-testid="stock-table"]')).toBeVisible();
+    await expect(page.locator('[data-testid="save-availability"]')).toBeEnabled();
+    // The staged matrix edit survived the retry.
+    await expect(page.locator('[data-testid="unsaved-count"]')).toContainText('1 unsaved change');
+  });
+
+  test('Refresh counts re-reads stock without losing a staged minimum', async ({ page }) => {
+    test.setTimeout(60_000);
+    const capturedBodies: string[] = [];
+    await installMocks(page, { stockFlag: true, capturedBodies });
+    await openAvailabilityTab(page);
+
+    await minInput(page, 'phones').fill('6');
+    const before = capturedBodies.filter((b) => b.includes('StockLevelsAdmin')).length;
+    await page.locator('[data-testid="stock-refresh"]').click();
+    await expect.poll(() => capturedBodies.filter((b) => b.includes('StockLevelsAdmin')).length).toBe(before + 1);
+    await expect(minInput(page, 'phones')).toHaveValue('6');
+    await expect(page.locator('[data-testid="unsaved-count"]')).toContainText('1 unsaved change');
   });
 });

@@ -183,6 +183,41 @@ test.describe('settings history tab @mocked', () => {
       await expect(deleted.getByTestId('history-change')).toHaveText('name: Tower Hamlets → (deleted)');
     });
 
+    test('STOCK_THRESHOLD rows read "Stock minimum \u2014 <device>: old \u2192 new"', async ({ page }) => {
+      const stock = {
+        subjectId: null,
+        subjectLabel: null,
+        source: 'USER',
+        changedByName: 'Jo Smith',
+        changedByEmail: 'jo@example.org',
+        settingType: 'STOCK_THRESHOLD',
+        field: 'minimum',
+      };
+      const requests: any[] = [];
+      await installMocks(page, {
+        requests,
+        rows: [
+          { ...stock, id: '12', changedAt: '2026-12-03T10:00:00Z', settingKey: 'phones', changeType: 'UPDATED', oldValue: '10', newValue: '12' },
+          { ...stock, id: '11', changedAt: '2026-12-03T09:00:00Z', settingKey: 'laptops', changeType: 'CREATED', oldValue: null, newValue: '5' },
+          { ...stock, id: '10', changedAt: '2026-12-03T08:00:00Z', settingKey: 'commsDevices', changeType: 'UPDATED', oldValue: '4', newValue: null },
+        ],
+      });
+      await openHistory(page);
+      await expect(rows(page)).toHaveCount(3, { timeout: 15_000 });
+
+      await expect(rows(page).nth(0).getByTestId('history-setting')).toHaveText('Stock minimum \u2014 Phones');
+      await expect(rows(page).nth(0).getByTestId('history-change')).toHaveText('minimum: 10 \u2192 12');
+      await expect(rows(page).nth(1).getByTestId('history-setting')).toHaveText('Stock minimum \u2014 Laptops');
+      await expect(rows(page).nth(1).getByTestId('history-change')).toHaveText('minimum: none \u2192 5');
+      await expect(rows(page).nth(2).getByTestId('history-setting')).toHaveText('Stock minimum \u2014 SIM Cards');
+      await expect(rows(page).nth(2).getByTestId('history-change')).toHaveText('minimum: 4 \u2192 none');
+
+      // It is also a filter option of its own.
+      await page.getByTestId('history-type').selectOption({ label: 'Stock minimums' });
+      await expect.poll(() => requests.length).toBe(2);
+      expect(requests[1]).toMatchObject({ settingType: 'STOCK_THRESHOLD', page: 0 });
+    });
+
     test('type and key filters send the expected variables', async ({ page }) => {
       const requests: any[] = [];
       await installMocks(page, { requests });
