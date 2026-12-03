@@ -89,6 +89,14 @@
       </div>
     </ng-template>
   </li>
+  @if (model?.id && canViewAudit(refereeAudit, user()?.authorities)) {
+    <li ngbNavItem="history">
+      <a ngbNavLink data-testid="referee-history-tab">History</a>
+      <ng-template ngbNavContent>
+        <entity-audit [strategy]="refereeAudit" [entityId]="model.id" [version]="model.updatedAt"></entity-audit>
+      </ng-template>
+    </li>
+  }
 </ul>
 <div [ngbNavOutlet]="nav"></div>
 </div>

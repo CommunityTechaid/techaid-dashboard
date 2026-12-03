@@ -37,6 +37,7 @@ export const DEV_TECH_UI_PERMISSIONS: readonly string[] = [
   'read:referees',
   'write:referees',
   'delete:referees',
+  'admin:referees',
   'read:emails',
 ];
 

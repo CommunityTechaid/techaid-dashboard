@@ -17,6 +17,9 @@ import { FeatureFlagService } from '@app/shared/services/feature-flag.service';
 import { MEMBERSHIP_FLAG, MEMBERSHIP_SELECTION } from '@app/shared/membership/membership';
 import { MembershipBadgesComponent } from '@app/shared/membership/membership-badges.component';
 import { DeviceRequestComponent } from '../device-request-component/device-request-component.component';
+import { EntityAuditComponent } from '../entity-audit/entity-audit.component';
+import { canViewAudit } from '../entity-audit/audit-strategy';
+import { REFEREE_AUDIT } from '../entity-audit/referee-audit.strategy';
 import { toastError, toastWarning } from '@app/shared/utils/error-toast';
 
 const queryEntity = (contact: string, org: string) => gql`
@@ -140,7 +143,7 @@ const isErased = (model: any): boolean => model?.fullName === GDPR_ERASED_NAME;
     templateUrl: './referring-organisation-contact-info.component.html',
     styleUrls: ['./referring-organisation-contact-info.component.scss'],
     changeDetection: ChangeDetectionStrategy.OnPush,
-    imports: [RouterLink, NgbNav, NgbNavItem, NgbNavItemRole, NgbNavLink, NgbNavLinkBase, NgbNavContent, ReactiveFormsModule, FormlyModule, DeviceRequestComponent, NgbNavOutlet, MembershipBadgesComponent]
+    imports: [RouterLink, NgbNav, NgbNavItem, NgbNavItemRole, NgbNavLink, NgbNavLinkBase, NgbNavContent, ReactiveFormsModule, FormlyModule, DeviceRequestComponent, NgbNavOutlet, MembershipBadgesComponent, EntityAuditComponent]
 })
 export class ReferringOrganisationContactInfoComponent implements OnInit, OnDestroy {
 
@@ -167,6 +170,9 @@ export class ReferringOrganisationContactInfoComponent implements OnInit, OnDest
   refereeId: number;
   referringOrganisationId: number;
   readonly user = signal<User>(undefined);
+  /** History tab (#234): the referee audit strategy, and the permission check the template uses. */
+  readonly refereeAudit = REFEREE_AUDIT;
+  readonly canViewAudit = canViewAudit;
   @Select(UserState.user) user$: Observable<User>;
 
   newNoteField: FormlyFieldConfig = {
