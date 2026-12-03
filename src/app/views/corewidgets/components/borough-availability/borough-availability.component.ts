@@ -1,15 +1,22 @@
+import { DatePipe } from '@angular/common';
 import { Component, OnDestroy, OnInit, ChangeDetectionStrategy, ChangeDetectorRef, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Apollo } from 'apollo-angular';
 import gql from 'graphql-tag';
 import { ToastrService } from 'ngx-toastr';
 import { toastError } from '@app/shared/utils/error-toast';
-import { Subject, Subscription, catchError, debounceTime, distinctUntilChanged, filter, of, switchMap } from 'rxjs';
+import { Subject, Subscription, catchError, debounceTime, distinctUntilChanged, filter, of, switchMap, take } from 'rxjs';
 import { NgSelectComponent } from '@ng-select/ng-select';
 import { BoroughAvailabilityService } from '@app/shared/services/borough-availability.service';
+import { FeatureFlagService, STOCK_BASED_AVAILABILITY_FLAG } from '@app/shared/services/feature-flag.service';
 import { OFFERABLE_DEVICE_TYPES, DEVICE_TYPE_LOOKUP } from '@app/shared/utils/device-types';
 
-const QUERY = gql`
+/**
+ * Two documents rather than one with `@include(if: $stock)`. A directive does not help: the server
+ * validates field names statically, so a server that predates stock-based availability would still
+ * reject `offered` even when it is skipped. With the flag off the document must not mention it.
+ */
+const adminQuery = (offered: string) => gql`
   query BoroughAvailabilityAdmin {
     boroughGroups {
       id
@@ -20,6 +27,7 @@ const QUERY = gql`
       availability {
         deviceType
         mode
+        ${offered}
       }
       updatedAt
     }
@@ -39,6 +47,25 @@ const QUERY = gql`
       canPublicRequestSIMCard
       canPublicRequestBroadbandHub
       updatedAt
+    }
+  }
+`;
+
+const QUERY = adminQuery('');
+/** Flag on: the same query plus each cell's resolved state (the server field only exists then). */
+const QUERY_WITH_OFFERED = adminQuery('offered');
+
+/** Stock counts and minimums. Only ever sent with the stock-based-availability flag on. */
+const STOCK_LEVELS = gql`
+  query StockLevelsAdmin {
+    stockLevels {
+      countedAt
+      levels {
+        deviceType
+        inStock
+        minimum
+        state
+      }
     }
   }
 `;
@@ -161,7 +188,21 @@ export interface GroupRow {
   maxPerReferee: number;
   /** Mode per device-type key. Always holds an entry for every column. */
   modes: Record<string, Mode>;
+  /** The modes as last read from the server, for telling a cell's saved state from a staged one. */
+  savedModes?: Record<string, Mode>;
+  /** Server-resolved state per device-type key (`DeviceAvailability.offered`). Flag on only. */
+  offered?: Record<string, boolean>;
   updatedAt?: string | null;
+}
+
+export type StockState = 'OPEN' | 'CLOSED' | 'NO_MINIMUM';
+
+/** One row of `stockLevels.levels`. Counts and state come from the server; never recomputed here. */
+export interface StockLevel {
+  deviceType: string;
+  inStock: number;
+  minimum: number | null;
+  state: StockState | string;
 }
 
 /**
@@ -206,7 +247,7 @@ class SaveStageError extends Error {
 @Component({
   selector: 'app-borough-availability',
   standalone: true,
-  imports: [FormsModule, NgSelectComponent],
+  imports: [FormsModule, NgSelectComponent, DatePipe],
   templateUrl: './borough-availability.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './borough-availability.component.scss',
@@ -234,6 +275,20 @@ export class BoroughAvailabilityComponent implements OnInit, OnDestroy {
   readonly loading = signal(true);
   readonly saving = signal(false);
   readonly loadError = signal(false);
+
+  /** `stock-based-availability` as read at the last load. Off = this screen is exactly as it was. */
+  readonly stockEnabled = signal(false);
+  readonly stockLevels = signal<StockLevel[]>([]);
+  readonly stockCountedAt = signal<string | null>(null);
+  readonly stockLoading = signal(false);
+  /** The first stock read failed. Saving is blocked until it succeeds, see `stockReady`. */
+  readonly stockError = signal(false);
+  /** Whether stock has loaded since the last full load; only then do the minimums mean anything. */
+  readonly stockLoaded = signal(false);
+  /** Staged minimums by device-type key; null = no minimum. Bound to the card's inputs. */
+  minimums: Record<string, number | null> = {};
+  private pristineMinimums: Record<string, number | null> = {};
+  private stockSub?: Subscription;
 
   /**
    * The pristine server state, serialised. Every "is anything unsaved?" question is answered by
@@ -266,6 +321,7 @@ export class BoroughAvailabilityComponent implements OnInit, OnDestroy {
     private readonly apollo: Apollo,
     private readonly toastr: ToastrService,
     private readonly availability: BoroughAvailabilityService,
+    private readonly flags: FeatureFlagService,
   ) {}
 
   ngOnInit(): void {
@@ -275,6 +331,7 @@ export class BoroughAvailabilityComponent implements OnInit, OnDestroy {
   ngOnDestroy(): void {
     this.exceptions().forEach((row) => row.search.complete());
     this.sub.unsubscribe();
+    this.stockSub?.unsubscribe();
   }
 
   private load(): void {
@@ -284,22 +341,44 @@ export class BoroughAvailabilityComponent implements OnInit, OnDestroy {
     // The rows about to be replaced own live picker subjects; completing them tears down their
     // subscriptions rather than leaving a set per load on a screen that reloads after every save.
     this.exceptions().forEach((row) => row.search.complete());
-    this.apollo
-      .query<{ boroughGroups: any[]; referrerLimitExceptions: any[] }>({
-        query: QUERY,
-        fetchPolicy: 'network-only',
-      })
+    this.stockSub?.unsubscribe();
+    this.stockLoaded.set(false);
+    this.stockError.set(false);
+    this.stockLoading.set(false);
+    this.stockLevels.set([]);
+    this.stockCountedAt.set(null);
+    this.minimums = {};
+    this.pristineMinimums = {};
+    // The flag decides which documents are sent at all; a failed flag read means "off" (the
+    // service's own default), which is the safe side for a server that may not know the fields.
+    this.flags
+      .isEnabled(STOCK_BASED_AVAILABILITY_FLAG)
+      .pipe(
+        take(1),
+        switchMap((on) => {
+          this.stockEnabled.set(on);
+          return this.apollo.query<{ boroughGroups: any[]; referrerLimitExceptions: any[] }>({
+            query: on ? QUERY_WITH_OFFERED : QUERY,
+            fetchPolicy: 'network-only',
+          });
+        }),
+      )
       .subscribe({
         next: ({ data }) => {
-          this.groups.set((data?.boroughGroups ?? []).map((group) => ({
-            id: String(group.id),
-            name: group.name,
-            boroughs: [...(group.boroughs ?? [])],
-            status: group.status,
-            maxPerReferee: group.maxPerReferee,
-            modes: this.modesFrom(group.availability ?? []),
-            updatedAt: group.updatedAt,
-          })));
+          this.groups.set((data?.boroughGroups ?? []).map((group) => {
+            const modes = this.modesFrom(group.availability ?? []);
+            return {
+              id: String(group.id),
+              name: group.name,
+              boroughs: [...(group.boroughs ?? [])],
+              status: group.status,
+              maxPerReferee: group.maxPerReferee,
+              modes,
+              savedModes: { ...modes },
+              ...(this.stockEnabled() ? { offered: this.offeredFrom(group.availability ?? []) } : {}),
+              updatedAt: group.updatedAt,
+            };
+          }));
           this.exceptions.set((data?.referrerLimitExceptions ?? []).map((row) =>
             this.exceptionRow({
               organisationId: String(row.organisationId),
@@ -339,6 +418,7 @@ export class BoroughAvailabilityComponent implements OnInit, OnDestroy {
           this.pristine = this.snapshot();
           this.loaded = true;
           this.loading.set(false);
+          if (this.stockEnabled()) this.loadStock();
         },
         error: () => {
           this.loading.set(false);
@@ -349,6 +429,151 @@ export class BoroughAvailabilityComponent implements OnInit, OnDestroy {
           this.toastr.error('Could not load the borough availability configuration');
         },
       });
+  }
+
+  private offeredFrom(availability: { deviceType: string; offered?: boolean }[]): Record<string, boolean> {
+    const offered: Record<string, boolean> = {};
+    availability.forEach((a) => (offered[a.deviceType] = Boolean(a.offered)));
+    return offered;
+  }
+
+  // --- stock --------------------------------------------------------------------------------
+
+  /**
+   * Read stock counts and minimums. The first success also becomes the baseline the staged
+   * minimums are compared against; later calls (Refresh counts) only update counts and state, so a
+   * refresh never throws away a minimum someone is part-way through editing.
+   */
+  loadStock(): void {
+    if (!this.stockEnabled()) return;
+    this.stockSub?.unsubscribe();
+    this.stockLoading.set(true);
+    this.stockError.set(false);
+    this.stockSub = this.apollo
+      .query<{ stockLevels: { countedAt: string; levels: StockLevel[] } }>({
+        query: STOCK_LEVELS,
+        fetchPolicy: 'network-only',
+      })
+      .subscribe({
+        next: ({ data }) => {
+          const stock = data?.stockLevels;
+          if (!stock) {
+            this.stockFailed();
+            return;
+          }
+          // Apollo results are frozen: copy, never mutate.
+          const levels = stock.levels.map((level) => ({ ...level }));
+          this.stockLevels.set(levels);
+          this.stockCountedAt.set(stock.countedAt);
+          if (!this.stockLoaded()) {
+            const minimums: Record<string, number | null> = {};
+            levels.forEach((level) => (minimums[level.deviceType] = level.minimum ?? null));
+            this.minimums = { ...minimums };
+            this.pristineMinimums = { ...minimums };
+            this.stockLoaded.set(true);
+          }
+          this.stockLoading.set(false);
+        },
+        error: () => this.stockFailed(),
+      });
+  }
+
+  private stockFailed(): void {
+    this.stockLoading.set(false);
+    // A refresh that fails keeps the numbers already on screen; only a first read that fails
+    // leaves the card without thresholds, and that is what blocks Save.
+    if (this.stockLoaded()) this.toastr.error('Could not refresh the stock counts');
+    else this.stockError.set(true);
+  }
+
+  /**
+   * Whether a save may carry thresholds. Flag on and stock not loaded means the minimums are
+   * unknown: saving then would send an empty `stockThresholds`, which the server reads as "clear
+   * every minimum". Same reasoning as `loaded` for the matrix itself.
+   */
+  get stockReady(): boolean {
+    return !this.stockEnabled() || this.stockLoaded();
+  }
+
+  levelOf(key: string): StockLevel | undefined {
+    return this.stockLevels().find((level) => level.deviceType === key);
+  }
+
+  minimumOf(key: string): number | null {
+    return this.normaliseMinimum(this.minimums[key]);
+  }
+
+  private normaliseMinimum(value: unknown): number | null {
+    return value === null || value === undefined || value === '' ? null : Number(value);
+  }
+
+  setMinimum(key: string, value: unknown): void {
+    this.minimums = { ...this.minimums, [key]: this.normaliseMinimum(value) };
+  }
+
+  /** A minimum is a count of devices: a whole number, zero or more. */
+  minimumInvalid(key: string): boolean {
+    const value = this.minimumOf(key);
+    return value !== null && (!Number.isInteger(value) || value < 0);
+  }
+
+  /** How many minimums differ from what the server holds. */
+  private minimumsChangedCount(): number {
+    if (!this.stockEnabled() || !this.stockLoaded()) return 0;
+    return this.columns.filter(
+      (column) => this.minimumOf(column.key) !== this.normaliseMinimum(this.pristineMinimums[column.key]),
+    ).length;
+  }
+
+  /**
+   * The badge for a device type: the server's state when the minimum is as saved, otherwise the
+   * same comparison the server makes (count against the staged minimum) so the badge follows the
+   * input. The count itself is always the server's.
+   */
+  stockState(key: string): StockState {
+    const level = this.levelOf(key);
+    const minimum = this.minimumOf(key);
+    if (level && minimum === (level.minimum ?? null) && ['OPEN', 'CLOSED', 'NO_MINIMUM'].includes(level.state)) {
+      return level.state as StockState;
+    }
+    if (minimum === null) return 'NO_MINIMUM';
+    return (level?.inStock ?? 0) >= minimum ? 'OPEN' : 'CLOSED';
+  }
+
+  /** Whether an AUTO cell is open. Server-resolved while the cell and its minimum are as saved. */
+  isAutoOpen(group: GroupRow, key: string): boolean {
+    const unchanged =
+      group.savedModes?.[key] === 'AUTO' &&
+      this.minimumOf(key) === this.normaliseMinimum(this.pristineMinimums[key]) &&
+      group.offered !== undefined;
+    if (unchanged) return Boolean(group.offered?.[key]);
+    return this.stockLoaded() && this.stockState(key) === 'OPEN';
+  }
+
+  /** "Auto: 12 in stock, minimum 10 — offered". The tooltip and aria-label of an AUTO chip. */
+  autoDetail(group: GroupRow, key: string): string {
+    const open = this.isAutoOpen(group, key);
+    const level = this.levelOf(key);
+    const minimum = this.minimumOf(key);
+    if (!this.stockLoaded()) return `Auto: ${open ? 'offered' : 'closed'}`;
+    if (minimum === null) return 'Auto: no minimum set — closed';
+    return `Auto: ${level?.inStock ?? 0} in stock, minimum ${minimum} — ${open ? 'offered' : 'closed'}`;
+  }
+
+  /** Classes for a cell chip; with the flag on an AUTO chip shows its resolved state. */
+  cellChipClass(group: GroupRow, key: string): string {
+    const mode = this.modeOf(group, key);
+    if (!this.stockEnabled() || mode !== 'AUTO') return this.chipClass(mode);
+    // Colour is not the only signal: open is a solid chip, closed is a dashed outline.
+    return this.isAutoOpen(group, key) ? 'bg-info' : 'chip-auto-closed';
+  }
+
+  /** The amber alert under a group: flag off = every AUTO is inert; flag on = only AUTO with no minimum. */
+  autoWarningVisible(group: GroupRow): boolean {
+    if (!this.stockEnabled()) return this.hasAuto(group);
+    return this.stockLoaded() && this.columns.some(
+      (column) => group.modes[column.key] === 'AUTO' && this.minimumOf(column.key) === null,
+    );
   }
 
   /** Every column gets an entry, defaulting to OFF — an absent row means "not offered". */
@@ -414,12 +639,12 @@ export class BoroughAvailabilityComponent implements OnInit, OnDestroy {
    * a one-click wipe of the entire configuration after a failed read.
    */
   get dirty(): boolean {
-    return this.loaded && !this.loading() && this.snapshot() !== this.pristine;
+    return this.loaded && !this.loading() && (this.snapshot() !== this.pristine || this.minimumsChangedCount() > 0);
   }
 
   /** Whether Save may be pressed at all. */
   get canSave(): boolean {
-    return this.dirty && !this.saving();
+    return this.dirty && !this.saving() && this.stockReady;
   }
 
   /**
@@ -465,6 +690,7 @@ export class BoroughAvailabilityComponent implements OnInit, OnDestroy {
       if (original.boroughGroupId !== row.boroughGroupId) count += 1;
       if (Number(original.maxPerReferee) !== Number(row.maxPerReferee)) count += 1;
     });
+    count += this.minimumsChangedCount();
     return count;
   }
 
@@ -624,7 +850,7 @@ export class BoroughAvailabilityComponent implements OnInit, OnDestroy {
   save(): void {
     // Never send a configuration we did not successfully read: the mutation replaces wholesale,
     // so an empty payload deletes everything.
-    if (!this.loaded || this.saving()) return;
+    if (!this.loaded || this.saving() || !this.stockReady) return;
 
     const incomplete = this.exceptions().some((e) => !e.organisationId || !e.boroughGroupId);
     if (incomplete) {
@@ -640,6 +866,11 @@ export class BoroughAvailabilityComponent implements OnInit, OnDestroy {
     ].some((value) => value === null || value === undefined || `${value}` === '' || Number(value) < 0);
     if (badLimit) {
       this.toastr.error('Every request limit needs a number of 0 or more');
+      return;
+    }
+
+    if (this.stockEnabled() && this.columns.some((column) => this.minimumInvalid(column.key))) {
+      this.toastr.error('Every minimum needs a whole number of 0 or more, or leave it empty for none');
       return;
     }
 
@@ -704,6 +935,7 @@ export class BoroughAvailabilityComponent implements OnInit, OnDestroy {
       if (!this.pristine) return true;
       const before = JSON.parse(this.pristine) as { groups: GroupRow[]; exceptions: unknown[] };
       return (
+        this.minimumsChangedCount() > 0 ||
         JSON.stringify(before.groups) !== JSON.stringify(this.groups()) ||
         JSON.stringify(before.exceptions) !== JSON.stringify(this.exceptionSnapshot())
       );
@@ -732,6 +964,9 @@ export class BoroughAvailabilityComponent implements OnInit, OnDestroy {
               boroughGroupId: row.boroughGroupId,
               maxPerReferee: Number(row.maxPerReferee),
             })),
+            // Only with the flag on AND the minimums actually read: an old server rejects the
+            // unknown field, and an unread set would be sent as "clear everything".
+            ...(this.stockEnabled() && this.stockLoaded() ? { stockThresholds: this.stockThresholds() } : {}),
           },
         },
       })
@@ -746,6 +981,21 @@ export class BoroughAvailabilityComponent implements OnInit, OnDestroy {
           throw new SaveStageError(prefix, err);
         }),
       );
+  }
+
+  /**
+   * The complete intended minimums. The server clears any type not listed, so types this screen
+   * has no row for (all-in-ones, other) are sent back with whatever minimum they already have
+   * rather than being wiped by a save made from here.
+   */
+  private stockThresholds(): { deviceType: string; minimum: number | null }[] {
+    const shown = new Set(this.columns.map((column) => column.key));
+    return [
+      ...this.columns.map((column) => ({ deviceType: column.key, minimum: this.minimumOf(column.key) })),
+      ...this.stockLevels()
+        .filter((level) => !shown.has(level.deviceType) && level.minimum !== null && level.minimum !== undefined)
+        .map((level) => ({ deviceType: level.deviceType, minimum: level.minimum })),
+    ];
   }
 
   discard(): void {

@@ -24,3 +24,11 @@ table[data-testid='availability-matrix'] {
     justify-content: center;
   }
 }
+
+// An AUTO cell that is currently closed: a dashed grey outline instead of a solid fill, so the
+// open/closed difference does not depend on colour alone.
+.chip-auto-closed {
+  background: transparent;
+  color: #6c757d;
+  border: 1px dashed #6c757d;
+}
