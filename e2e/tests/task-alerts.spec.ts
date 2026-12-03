@@ -92,21 +92,21 @@ test.describe('task alerts @mocked', () => {
     await expect(prep).toContainText('Collection/delivery arranged, not prepped');
     await expect(prep).toContainText('Show them');
     await expect(prep.locator('.card')).toHaveClass(/border-left-warning/);
-    await expect(prep.locator('.fa-box-open')).toHaveCount(1);
+    await expect(prep.locator('i.fas')).toHaveCount(0);
 
     const fewer = page.getByTestId('task-alert-PREPPED_FEWER_DEVICES');
     await expect(fewer).toContainText('Fewer devices than expected');
     await expect(fewer).toContainText('2 requests');
     await expect(fewer).toContainText('Prepped, fewer devices assigned than requested');
     await expect(fewer.locator('.card')).toHaveClass(/border-left-primary/);
-    await expect(fewer.locator('.fa-laptop')).toHaveCount(1);
+    await expect(fewer.locator('i.fas')).toHaveCount(0);
 
     const inc = page.getByTestId('task-alert-INCOMPLETE_COLLECTION_DELIVERY');
     await expect(inc).toContainText('Incomplete collection/deliveries');
     await expect(inc).toContainText('4 requests');
     await expect(inc).toContainText('Date passed 7+ days ago, still arranged');
     await expect(inc.locator('.card')).toHaveClass(/border-left-danger/);
-    await expect(inc.locator('.fa-hourglass-half')).toHaveCount(1);
+    await expect(inc.locator('i.fas')).toHaveCount(0);
 
     const ready = page.getByTestId('task-alert-READY_NOT_BOOKED');
     await expect(ready).toContainText('Ready, not booked');
@@ -114,7 +114,7 @@ test.describe('task alerts @mocked', () => {
     await expect(ready).not.toContainText('1 requests');
     await expect(ready).toContainText('Equalities done 21+ days ago');
     await expect(ready.locator('.card')).toHaveClass(/border-left-info/);
-    await expect(ready.locator('.fa-calendar-times')).toHaveCount(1);
+    await expect(ready.locator('i.fas')).toHaveCount(0);
     const order = await page.locator('[data-testid^="task-alert-"]:not([data-testid="task-alert-cards"])').evaluateAll(
       els => els.map(e => e.getAttribute('data-testid')));
     expect(order).toEqual(['task-alert-PREP_DUE', 'task-alert-PREPPED_FEWER_DEVICES', 'task-alert-INCOMPLETE_COLLECTION_DELIVERY', 'task-alert-READY_NOT_BOOKED']);
@@ -144,20 +144,27 @@ test.describe('task alerts @mocked', () => {
     await expect(page.getByTestId('task-alert-SOMETHING_NEW')).toHaveCount(0);
   });
 
-  test('a zero-count card is hidden; all zero (or a failed query) shows no row and no error', async ({ page }) => {
+  test('a zero-count card still shows 0, without a link', async ({ page }) => {
     await installMocks(page, [PREP, { ...INCOMPLETE, count: 0 }, READY]);
     await page.goto('/');
     await expect(page.getByTestId('task-alert-PREP_DUE')).toBeVisible({ timeout: 15_000 });
     await expect(page.getByTestId('task-alert-READY_NOT_BOOKED')).toBeVisible();
-    await expect(page.getByTestId('task-alert-INCOMPLETE_COLLECTION_DELIVERY')).toHaveCount(0);
+    const inc = page.getByTestId('task-alert-INCOMPLETE_COLLECTION_DELIVERY');
+    await expect(inc).toContainText('Incomplete collection/deliveries');
+    await expect(inc).toContainText('0 requests');
+    await expect(inc).not.toContainText('Show them');
+    await expect(inc).not.toHaveAttribute('href');
+    await expect(page.getByTestId('task-alert-PREP_DUE')).toHaveAttribute('href', /distributions-and-deliveries/);
   });
 
-  test('all counts zero: no row at all', async ({ page }) => {
-    const st = await installMocks(page, [{ ...PREP, count: 0 }, { ...INCOMPLETE, count: 0 }, { ...READY, count: 0 }]);
+  test('all counts zero: every card still shows, at 0', async ({ page }) => {
+    const st = await installMocks(page, [{ ...PREP, count: 0 }, { ...FEWER, count: 0 }, { ...INCOMPLETE, count: 0 }, { ...READY, count: 0 }]);
     await page.goto('/');
-    await expect(page.getByText('Devices', { exact: true }).first()).toBeVisible({ timeout: 15_000 });
-    await expect.poll(() => st.alertQueries).toBe(1);
-    await expect(page.getByTestId('task-alert-cards')).toHaveCount(0);
+    await expect(page.getByTestId('task-alert-cards')).toBeVisible({ timeout: 15_000 });
+    expect(st.alertQueries).toBe(1);
+    for (const key of ['PREP_DUE', 'PREPPED_FEWER_DEVICES', 'INCOMPLETE_COLLECTION_DELIVERY', 'READY_NOT_BOOKED']) {
+      await expect(page.getByTestId(`task-alert-${key}`)).toContainText('0 requests');
+    }
   });
 
   test('a failed taskAlerts query renders no row and no error toast', async ({ page }) => {

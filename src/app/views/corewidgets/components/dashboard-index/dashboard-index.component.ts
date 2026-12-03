@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from '@angular/common';
 import { Component, OnInit, OnDestroy, ChangeDetectionStrategy, computed, signal } from '@angular/core';
 import { Subject, of, forkJoin, Observable, Subscription } from 'rxjs';
 import { filter, take } from 'rxjs/operators';
@@ -26,30 +27,32 @@ interface AlertCard {
   title: string;
   count: string;
   sub: string;
-  icon: string;
+  /** Count 0: the card still shows (ops manager, 3 Dec 2026) but is not a link. */
+  zero: boolean;
   path: string;
   queryParams: Record<string, string>;
 }
 
 function toCard(a: TaskAlert): AlertCard | null {
   const link = alertLink(a);
-  if (!link || !(a.count > 0)) return null;
+  if (!link) return null;
   const count = requestsLabel(a.count);
+  const zero = !(a.count > 0);
   switch (a.key) {
     case 'PREP_DUE': {
       const end = formatAlertDate(a.windowEnd);
       return { key: a.key, border: 'warning', text: 'warning', title: end ? `To prep by ${end}` : 'To prep', count,
-        sub: 'Collection/delivery arranged, not prepped', icon: 'fa-box-open', ...link };
+        sub: 'Collection/delivery arranged, not prepped', zero, ...link };
     }
     case 'PREPPED_FEWER_DEVICES':
       return { key: a.key, border: 'primary', text: 'primary', title: 'Fewer devices than expected', count,
-        sub: 'Prepped, fewer devices assigned than requested', icon: 'fa-laptop', ...link };
+        sub: 'Prepped, fewer devices assigned than requested', zero, ...link };
     case 'INCOMPLETE_COLLECTION_DELIVERY':
       return { key: a.key, border: 'danger', text: 'danger', title: 'Incomplete collection/deliveries', count,
-        sub: `Date passed ${a.thresholdDays ?? 7}+ days ago, still arranged`, icon: 'fa-hourglass-half', ...link };
+        sub: `Date passed ${a.thresholdDays ?? 7}+ days ago, still arranged`, zero, ...link };
     default:
       return { key: a.key, border: 'info', text: 'info', title: 'Ready, not booked', count,
-        sub: `Equalities done ${a.thresholdDays ?? 21}+ days ago`, icon: 'fa-calendar-times', ...link };
+        sub: `Equalities done ${a.thresholdDays ?? 21}+ days ago`, zero, ...link };
   }
 }
 
@@ -92,7 +95,7 @@ query findAll {
     // OnPush: model and user are signals, so the page repaints with no zone.js (#115). It was
     // Eager and only repainted because zone.js re-checked it after the findAll promise.
     changeDetection: ChangeDetectionStrategy.OnPush,
-    imports: [NgbProgressbar, NativeTableComponent, NativeTableRowDirective, PostIndexComponent, RouterLink]
+    imports: [NgbProgressbar, NgTemplateOutlet, NativeTableComponent, NativeTableRowDirective, PostIndexComponent, RouterLink]
 })
 export class DashboardIndexComponent implements OnInit, OnDestroy {
   sub: Subscription;
