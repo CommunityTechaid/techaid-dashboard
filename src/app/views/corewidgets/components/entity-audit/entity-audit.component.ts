@@ -28,7 +28,9 @@ export function toAuditRows<S>(strategy: AuditStrategy<S>, revisions: Revision<S
     } else {
       changes = strategy.fields
         .filter(f => (prev[f.key] ?? null) !== (now[f.key] ?? null))
-        .map(f => `${f.label}: ${f.show(prev[f.key], prev)} → ${f.show(now[f.key], now)}`);
+        .map(f => f.personal
+          ? `${f.label} changed`
+          : `${f.label}: ${f.show(prev[f.key], prev)} → ${f.show(now[f.key], now)}`);
       if (!changes.length) {
         changes = ['Saved with no change to these fields'];
       }

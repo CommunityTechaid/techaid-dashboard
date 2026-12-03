@@ -17,6 +17,11 @@ export interface AuditField<S> {
   key: keyof S;
   label: string;
   show: (value: any, snapshot: S) => string;
+  /**
+   * Personal data (GDPR): the row says only "Email changed", never the old or new value. Pending a
+   * data-protection decision; drop the flag if showing the values is fine.
+   */
+  personal?: boolean;
 }
 
 /**

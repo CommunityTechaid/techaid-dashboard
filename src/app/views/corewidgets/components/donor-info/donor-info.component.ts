@@ -14,6 +14,9 @@ import { User, UserState } from '@app/state/user/user.state';
 import { KIT_STATUS } from '../kit-info/kit-info.component';
 
 import { KitComponent } from '../kit-component/kit-component.component';
+import { EntityAuditComponent } from '../entity-audit/entity-audit.component';
+import { canViewAudit } from '../entity-audit/audit-strategy';
+import { DONOR_AUDIT } from '../entity-audit/donor-audit.strategy';
 import { toastError, toastWarning } from '@app/shared/utils/error-toast';
 
 const QUERY_ENTITY = gql`
@@ -31,6 +34,7 @@ query findDonor($id: Long) {
     referral
     archived
     isLeadContact
+    updatedAt
     donorParent {
       id
       name
@@ -60,6 +64,7 @@ mutation updateDonor($data: UpdateDonorInput!) {
     referral
     archived
     isLeadContact
+    updatedAt
     donorParent {
       id
       name
@@ -105,7 +110,7 @@ query findAutocompleteDonorParents($term: String) {
     styleUrls: ['donor-info.scss'],
     templateUrl: './donor-info.html',
     changeDetection: ChangeDetectionStrategy.Eager,
-    imports: [RouterLink, NgbNav, NgbNavItem, NgbNavItemRole, NgbNavLink, NgbNavLinkBase, NgbNavContent, ReactiveFormsModule, FormlyModule, KitComponent, NgbNavOutlet]
+    imports: [RouterLink, NgbNav, NgbNavItem, NgbNavItemRole, NgbNavLink, NgbNavLinkBase, NgbNavContent, ReactiveFormsModule, FormlyModule, KitComponent, NgbNavOutlet, EntityAuditComponent]
 })
 export class DonorInfoComponent implements OnInit, OnDestroy {
 
@@ -135,6 +140,9 @@ export class DonorInfoComponent implements OnInit, OnDestroy {
   entityId: number;
   donorParentId: number;
   public readonly user = signal<User | undefined>(undefined);
+  /** History tab (#234): the donor audit strategy, and the permission check the template uses. */
+  readonly donorAudit = DONOR_AUDIT;
+  readonly canViewAudit = canViewAudit;
   @Select(UserState.user) user$: Observable<User>;
 
   ages = {
