@@ -1,6 +1,6 @@
 /**
  * Task alerts (dashboard #278, server epic techaid-server#331): the four smart-link cards on the
- * landing page, the persistent PREP_DUE banner on Distributions & Deliveries, the `from`/`to` range
+ * landing page, the PREP_DUE and PREPPED_FEWER_DEVICES banners on Distributions & Deliveries, the `from`/`to` range
  * params there, the `status` / `collectionBefore` / `statusBefore` params on the Device Requests
  * list, and the weekly-email settings tab in the Admin Panel.
  *
@@ -194,7 +194,10 @@ test.describe('task alerts @mocked', () => {
     await expect(banner).toHaveClass(/cta-alert-warning/);
     await expect(banner.locator('h3')).toHaveText('12 requests to prep by Fri 11 Dec');
     await expect(banner).toContainText("12 collect or deliver by Fri 11 Dec 17:00 and don't have the prepped box ticked.");
-    await expect(banner).toContainText('3 of those have fewer devices assigned than requested.');
+    // The not-prepped-and-short count (unassignedCount: 3) is not listed: the banner counts what the
+    // landing-page cards count (ops manager, 4 Dec 2026). No PREPPED_FEWER_DEVICES alert, no second banner.
+    await expect(banner).not.toContainText('fewer devices');
+    await expect(page.getByTestId('fewer-devices-banner')).toHaveCount(0);
 
     await expect.poll(() => st.requestFilters.length).toBeGreaterThan(0);
     const f = st.requestFilters.at(-1);
@@ -211,11 +214,41 @@ test.describe('task alerts @mocked', () => {
     await expect.poll(() => st.requestFilters.at(-1).AND).toEqual([]);
   });
 
-  test('D&D banner: no unassigned bullet at 0, hidden entirely at count 0; from/to accept plain dates', async ({ page }) => {
+  test('D&D fewer-devices banner: prepped and short only, links to the prepped list', async ({ page }) => {
+    // Steve's case 2: prepped, devices not assigned -> no prep banner, a fewer-devices banner.
+    const st = await installMocks(page, [{ ...PREP, count: 0 }, FEWER]);
+    await page.goto('/dashboard/distributions-and-deliveries');
+    const banner = page.getByTestId('fewer-devices-banner');
+    await expect(banner).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByTestId('prep-due-banner')).toHaveCount(0);
+    await expect(banner).toHaveClass(/cta-alert-primary/);
+    await expect(banner.locator('h3')).toHaveText('2 requests with fewer devices than expected');
+    await expect(banner).toContainText(
+      '2 collect or deliver by Fri 11 Dec 17:00, are prepped, and have fewer devices assigned than requested.');
+    expect(st.alertQueries).toBe(1);
+
+    await page.getByTestId('fewer-devices-banner-link').click();
+    await expect.poll(() => new URL(page.url()).searchParams.get('prepped')).toBe('yes');
+    const q = new URL(page.url()).searchParams;
+    expect(q.get('from')).toBe(WINDOW_START);
+    expect(q.get('to')).toBe(WINDOW_END);
+    expect(q.get('status')).toBe('PROCESSING_COLLECTION_DELIVERY_ARRANGED');
+    expect(q.get('sales')).toBe('all');
+    await expect.poll(() => st.requestFilters.at(-1)?.isPrepped).toEqual({ _in: [true] });
+  });
+
+  test('D&D banners: both alerts show both banners; a lone fewer-devices count of 1 reads singular', async ({ page }) => {
+    await installMocks(page, [PREP, { ...FEWER, count: 1 }]);
+    await page.goto('/dashboard/distributions-and-deliveries');
+    await expect(page.getByTestId('prep-due-banner')).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByTestId('fewer-devices-banner').locator('h3')).toHaveText('1 request with fewer devices than expected');
+    await expect(page.getByTestId('prep-due-banner')).not.toContainText('fewer devices');
+  });
+
+  test('D&D banner: from/to accept plain dates', async ({ page }) => {
     const st = await installMocks(page, [{ ...PREP, unassignedCount: 0 }]);
     await page.goto('/dashboard/distributions-and-deliveries?from=2026-12-01&to=2026-12-11&bogus=1');
     await expect(page.getByTestId('prep-due-banner')).toBeVisible({ timeout: 15_000 });
-    await expect(page.getByTestId('prep-due-banner')).not.toContainText('fewer devices');
     await expect.poll(() => st.requestFilters.length).toBeGreaterThan(0);
     const [gte, lte] = st.requestFilters.at(-1).AND;
     expect(new Date(gte.collectionDate._gte).getTime()).toBe(new Date(2026, 11, 1, 0, 0, 0, 0).getTime());
@@ -225,11 +258,12 @@ test.describe('task alerts @mocked', () => {
     expect(new URL(page.url()).searchParams.get('bogus')).toBe('1');
   });
 
-  test('D&D banner is absent at zero and an invalid range is ignored', async ({ page }) => {
-    const st = await installMocks(page, [{ ...PREP, count: 0 }]);
+  test('D&D banners are absent at zero and an invalid range is ignored', async ({ page }) => {
+    const st = await installMocks(page, [{ ...PREP, count: 0 }, { ...FEWER, count: 0 }]);
     await page.goto('/dashboard/distributions-and-deliveries?from=nonsense&to=2026-02-31');
     await expect.poll(() => st.alertQueries).toBe(1);
     await expect(page.getByTestId('prep-due-banner')).toHaveCount(0);
+    await expect(page.getByTestId('fewer-devices-banner')).toHaveCount(0);
     await expect(page.getByTestId('dnd-range-chip')).toHaveCount(0);
     await expect.poll(() => st.requestFilters.length).toBeGreaterThan(0);
     expect(st.requestFilters.at(-1).AND).toEqual([]);

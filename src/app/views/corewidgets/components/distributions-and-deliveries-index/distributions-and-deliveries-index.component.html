@@ -30,9 +30,21 @@
               and don't have the prepped box ticked.
               <a [routerLink]="[]" [queryParams]="prepQueryParams(a)" data-testid="prep-due-banner-link">Show them</a>
             </li>
-            @if ((a.unassignedCount ?? 0) > 0) {
-              <li>{{ a.unassignedCount }} of those have fewer devices assigned than requested.</li>
-            }
+          </ul>
+        </div>
+      </div>
+    }
+    @if (fewerAlert(); as a) {
+      <div class="cta-alert cta-alert-primary mb-3" role="status" data-testid="fewer-devices-banner">
+        <i class="fas fa-laptop" aria-hidden="true"></i>
+        <div>
+          <h3>{{ requestsLabel(a.count) }} with fewer devices than expected</h3>
+          <ul class="mb-0 ps-3">
+            <li>
+              {{ a.count }} collect or deliver by {{ formatAlertDate(a.windowEnd) }} {{ formatAlertTime(a.windowEnd) }},
+              are prepped, and have fewer devices assigned than requested.
+              <a [routerLink]="[]" [queryParams]="prepQueryParams(a, 'yes')" data-testid="fewer-devices-banner-link">Show them</a>
+            </li>
           </ul>
         </div>
       </div>
