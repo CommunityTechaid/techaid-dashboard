@@ -92,7 +92,7 @@ test.describe('Formly types load on demand @mocked', () => {
     });
   }
 
-  test('a form route loads them (control: the markers above really identify the libraries)', async ({ page }) => {
+  test('a form route loads them (control: the markers above really identify the libraries) @smoke', async ({ page }) => {
     test.setTimeout(90_000);
     await stubGraphql(page);
     const scripts = collectScripts(page);
@@ -105,7 +105,7 @@ test.describe('Formly types load on demand @mocked', () => {
     expect(loaded['Formly core'].length).toBeGreaterThan(0);
   });
 
-  test('client-side navigation from a non-form route to a form route registers the types first', async ({ page }) => {
+  test('client-side navigation from a non-form route to a form route registers the types first @smoke', async ({ page }) => {
     test.setTimeout(90_000);
     await stubGraphql(page);
     const formlyErrors: string[] = [];

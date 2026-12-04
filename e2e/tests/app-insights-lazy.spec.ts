@@ -141,7 +141,7 @@ test.describe('Application Insights lazy load @mocked', () => {
     expect(new Set(roles), 'every envelope carries the dashboard role name').toEqual(new Set(['techaid-dashboard']));
   });
 
-  test('without a connection string the SDK is never fetched', async ({ page }) => {
+  test('without a connection string the SDK is never fetched @smoke', async ({ page }) => {
     test.setTimeout(60_000);
     const { pageViews, sdkRequests } = await setUp(page, '');
 
@@ -154,7 +154,7 @@ test.describe('Application Insights lazy load @mocked', () => {
     expect(pageViews).toEqual([]);
   });
 
-  test('a failed SDK load leaves the app working and only warns', async ({ page }) => {
+  test('a failed SDK load leaves the app working and only warns @smoke', async ({ page }) => {
     test.setTimeout(60_000);
     const { sdkRequests } = await setUp(page, CONNECTION_STRING);
     await page.route(SDK_MODULE, route => route.abort());
