@@ -51,7 +51,10 @@ export default defineConfig({
   // delay a mocked GraphQL page.route() handler past the app's own "slow server"
   // detection, which swaps the routed view for a full-page retry banner mid-test —
   // an environment artefact, not a bug. Halve the workers for that scenario only.
-  workers: process.env.CI ? 2 : (process.env.UAT_CROSS_BROWSER ? 2 : 4),
+  // CI (the post-deploy uat-verify shards in deploy-dev.yml) runs chromium only against the
+  // deployed site, so it takes the same 4 workers as a local run: 551/551 @mocked passed with
+  // 4 workers and 0 retries on 2026-12-04.
+  workers: process.env.CI ? 4 : (process.env.UAT_CROSS_BROWSER ? 2 : 4),
   // JSON output feeds e2e/check-skips.mjs (same skip-hygiene check as the
   // local config).
   reporter: [
