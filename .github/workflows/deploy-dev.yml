@@ -6,6 +6,15 @@ on:
       - dev
   workflow_dispatch:
 
+# Merges close together start overlapping runs, and the slower upload would win: a run that
+# checked out an older dev could finish after a newer one and put the older build back on UAT.
+# One deploy at a time; GitHub keeps only the newest pending run, and because the checkout is
+# pinned to `dev` that run builds the newest commit. Not cancel-in-progress: an upload that has
+# started is left to finish rather than cut off half way.
+concurrency:
+  group: deploy-dev
+  cancel-in-progress: false
+
 jobs:
   deploy:
     runs-on: ubuntu-latest

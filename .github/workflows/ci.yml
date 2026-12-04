@@ -68,12 +68,17 @@ jobs:
 
   e2e-mocked:
     runs-on: ubuntu-latest
-    # Split across 3 runners (Playwright --shard): ~7-8 min on one runner, ~3 min sharded.
+    # Split across 4 runners (Playwright --shard). Playwright shards by test count, in file order,
+    # and a file whose tests run in order is never split - so one slow file sets the job's length.
+    # Measured 2026-12-04 on 3 shards: 4.1 / 2.8 / 1.9 min, the 4.1 being one file that ran 87
+    # tests on a single worker. The slowest files now opt into `mode: 'parallel'` (see the
+    # top of distributions-and-deliveries-table.spec.ts). Adding a shard costs ~40 s of fixed
+    # set-up (container, npm ci, ng serve) on a runner that is free for this public repo.
     # fail-fast off so one shard's failure does not hide the others' results.
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4]
     # Run inside Microsoft's Playwright image: Chromium and its system libraries are already in it,
     # so the job no longer depends on the Ubuntu apt mirrors (`playwright install --with-deps` failed
     # on 2026-11-11 when the runners could not resolve security.ubuntu.com / azure.archive.ubuntu.com).
@@ -112,7 +117,7 @@ jobs:
           E2E_BEARER_TOKEN="$TOKEN" node e2e/save-token.mjs
 
       - name: Run mocked e2e subset
-        run: npm run e2e:fast -- --shard=${{ matrix.shard }}/3
+        run: npm run e2e:fast -- --shard=${{ matrix.shard }}/${{ strategy.job-total }}
 
       - name: Skip hygiene — summary and >40% ceiling
         # Runs even when tests fail so the summary still lands; its own exit
