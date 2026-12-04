@@ -23,6 +23,7 @@
     "lint": "ng lint",
     "fa:subset": "node build/fa-subset.mjs",
     "fa:check": "node build/check-fa-icons.mjs",
+    "graphql:check": "node build/check-graphql-schema.mjs",
     "test:delivery-script": "node --test docs/poc_delivery_schedule_sync/Code.test.mjs"
   },
   "private": true,

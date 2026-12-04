@@ -72,6 +72,36 @@ jobs:
       - name: FontAwesome subset coverage
         run: npm run fa:check
 
+  # Dashboard <-> API drift gate: every GraphQL operation the app sends is validated against the
+  # server's schema. No token, no browser, no running API. Introspection is disabled on the API,
+  # so the schema comes from the public server repo's SDL files (UAT runs its `dev` branch, hence
+  # the default). Set the repo variable SERVER_SCHEMA_REF to validate against another ref, e.g.
+  # a server release tag or the branch of a server PR this dashboard change depends on.
+  # See build/check-graphql-schema.mjs; accepted exceptions live in
+  # build/graphql-schema-known-errors.json, each with a reason.
+  graphql-schema:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/checkout@v4
+        with:
+          repository: CommunityTechaid/techaid-server
+          ref: ${{ vars.SERVER_SCHEMA_REF || 'dev' }}
+          sparse-checkout: src/main/resources/graphql
+          path: .server-schema
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Validate every GraphQL operation against the server schema
+        run: npm run graphql:check
+
   build:
     runs-on: ubuntu-latest
     steps:

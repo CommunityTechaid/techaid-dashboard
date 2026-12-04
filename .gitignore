@@ -67,3 +67,6 @@ playwright.config.prod.ts
 # Large design decks, and the membership mockups (they contain real contact details), stay out of git
 docs/design_handoff_*/*.pdf
 docs/design_handoff_membership/mockups/
+
+# graphql:check sparse checkout of the server schema (CI) / local scratch
+.server-schema/
