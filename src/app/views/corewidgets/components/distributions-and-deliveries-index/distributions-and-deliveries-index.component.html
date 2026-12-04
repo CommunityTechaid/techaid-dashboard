@@ -26,7 +26,7 @@
           <h3>{{ requestsLabel(a.count) }} to prep by {{ formatAlertDate(a.windowEnd) }}</h3>
           <ul class="mb-0 ps-3">
             <li>
-              {{ a.count }} collect or deliver by {{ formatAlertDate(a.windowEnd) }} {{ formatAlertTime(a.windowEnd) }}
+              {{ a.count }} {{ a.count === 1 ? 'collection or delivery' : 'collections or deliveries' }} by {{ formatAlertDate(a.windowEnd) }} {{ formatAlertTime(a.windowEnd) }}
               and don't have the prepped box ticked.
               <a [routerLink]="[]" [queryParams]="prepQueryParams(a)" data-testid="prep-due-banner-link">Show them</a>
             </li>
@@ -41,7 +41,7 @@
           <h3>{{ requestsLabel(a.count) }} with fewer devices than expected</h3>
           <ul class="mb-0 ps-3">
             <li>
-              {{ a.count }} collect or deliver by {{ formatAlertDate(a.windowEnd) }} {{ formatAlertTime(a.windowEnd) }},
+              {{ a.count }} {{ a.count === 1 ? 'collection or delivery' : 'collections or deliveries' }} by {{ formatAlertDate(a.windowEnd) }} {{ formatAlertTime(a.windowEnd) }},
               are prepped, and have fewer devices assigned than requested.
               <a [routerLink]="[]" [queryParams]="prepQueryParams(a, 'yes')" data-testid="fewer-devices-banner-link">Show them</a>
             </li>
