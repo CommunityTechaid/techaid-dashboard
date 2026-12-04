@@ -211,7 +211,23 @@ jobs:
       # Tests must match the build under test, not whatever dev is now.
       - uses: actions/checkout@v4
         with:
-          ref: ${{ needs.deploy.outputs.deployed_sha }}
+          ref: dev
+          fetch-depth: 0
+
+      - name: Pin the checkout to the deployed commit (a dev commit, checked)
+        # Checks out `dev` (above) and then moves to the deployed sha only after proving it is on
+        # dev's history. The sha is a job output, and CodeQL (actions/cache-poisoning) rightly treats
+        # checking out a computed ref in a default-branch workflow as running untrusted code; the
+        # ancestry check is what makes it trusted. The deploy job always builds dev, so this only
+        # fails if something is badly wrong.
+        shell: bash
+        run: |
+          git fetch --no-tags origin dev
+          if ! git merge-base --is-ancestor "$DEPLOYED_SHA" origin/dev; then
+            echo "::error::Deployed sha $DEPLOYED_SHA is not on dev's history; refusing to run it."
+            exit 1
+          fi
+          git checkout --detach "$DEPLOYED_SHA"
 
       # No npm cache: caches written by a run on the default branch are readable by every branch,
       # so CodeQL (actions/cache-poisoning) flags caching after checking out a computed ref. The
@@ -289,8 +305,23 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ needs.deploy.outputs.deployed_sha }}
+          ref: dev
           fetch-depth: 0
+
+      - name: Pin the checkout to the deployed commit (a dev commit, checked)
+        # Checks out `dev` (above) and then moves to the deployed sha only after proving it is on
+        # dev's history. The sha is a job output, and CodeQL (actions/cache-poisoning) rightly treats
+        # checking out a computed ref in a default-branch workflow as running untrusted code; the
+        # ancestry check is what makes it trusted. The deploy job always builds dev, so this only
+        # fails if something is badly wrong.
+        shell: bash
+        run: |
+          git fetch --no-tags origin dev
+          if ! git merge-base --is-ancestor "$DEPLOYED_SHA" origin/dev; then
+            echo "::error::Deployed sha $DEPLOYED_SHA is not on dev's history; refusing to run it."
+            exit 1
+          fi
+          git checkout --detach "$DEPLOYED_SHA"
 
       # No npm cache here: this job holds write scopes, and a cache restored or saved by a job
       # with write scopes is a cache-poisoning path (CodeQL actions/cache-poisoning).
