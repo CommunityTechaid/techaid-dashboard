@@ -302,10 +302,15 @@ export class DistributionsAndDeliveriesIndexComponent implements OnInit, OnDestr
 
   /** The PREP_DUE alert (#278), or null: none, count 0, or the query failed (no banner, no error). */
   readonly prepAlert = signal<TaskAlert | null>(null);
+  /**
+   * The PREPPED_FEWER_DEVICES alert (staff only, server-decided), or null. Its own banner, so the
+   * D&D page counts the same things as the landing-page cards (ops manager, 4 Dec 2026).
+   */
+  readonly fewerAlert = signal<TaskAlert | null>(null);
   readonly requestsLabel = requestsLabel;
   readonly formatAlertDate = formatAlertDate;
   readonly formatAlertTime = formatAlertTime;
-  prepQueryParams(a: TaskAlert) { return prepDueQueryParams(a); }
+  prepQueryParams(a: TaskAlert, prepped: 'yes' | 'no' = 'no') { return prepDueQueryParams(a, prepped); }
   /**
    * Default order is column 0 (ID) desc. The shell never offers a "no order" third state on a header
    * click (#291) and ignores a saved order that is not a sortable column.
@@ -715,6 +720,7 @@ export class DistributionsAndDeliveriesIndexComponent implements OnInit, OnDestr
   ngOnInit() {
     this.taskAlerts.load().subscribe(alerts => {
       this.prepAlert.set(alerts.find(a => a.key === 'PREP_DUE' && a.count > 0) ?? null);
+      this.fewerAlert.set(alerts.find(a => a.key === 'PREPPED_FEWER_DEVICES' && a.count > 0) ?? null);
     });
 
     // The URL may ask for the Delivery Slots tab (#282).
