@@ -60,6 +60,12 @@ signature of a *cached* token, only its structure and expiry), saves it via `sav
 title literally with `@mocked` (e.g. `test.describe('kit-info conditional-field value retention
 @mocked', ...)`).
 
+`@uat-anon` is the opposite: `e2e/tests/uat-anon-live.spec.ts` stubs **nothing** and drives the public
+pages as an anonymous visitor against the real UAT API (CI has no staff token, the public pages need
+none). It is read-only (one eligibility lookup, rate limit 20 / 600 s per IP, never a booking), is not
+`@mocked` so `e2e:fast` never selects it, and runs only post-deploy as `uat-verify-live` in
+`deploy-dev.yml` (`--config playwright.config.uat.ts --grep @uat-anon`).
+
 Two helpers keep the mocked suite hermetic (no real network ever leaves the machine):
 - `e2e/helpers/places-proxy.ts` (`stubPlacesProxy`) — routes the Google-Places-proxy Worker host so
   typing into the booking address field never fires a real debounced GET. The directive under test

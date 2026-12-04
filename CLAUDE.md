@@ -178,6 +178,7 @@ The PR gate is kept short so fixes reach UAT fast; UAT is where the thorough run
 | PR → `dev` | `ci.yml`: `lint`, `build`, `e2e-smoke`, `dependency-review` | eslint, production build, the `@smoke` subset (`npm run e2e:smoke`, 20 `@mocked` tests, ~30 s), dependency review (fails on high-severity advisories) |
 | PR, on demand | `ci.yml` dispatched with `full_e2e: true` | the whole `@mocked` suite, sharded — for big refactors before merge |
 | merge → UAT | `deploy-dev.yml`: `deploy`, then `uat-verify` (3 shards) + `uat-verify-report` | deploys, then runs the whole `@mocked` suite against the **deployed** UAT site (real CSP), merges the shards into one report, sets commit status `uat-verify` on the deployed sha, and opens/updates/closes the `UAT verification failing` issue |
+| merge → UAT (live API) | `deploy-dev.yml`: `uat-verify-live` | the read-only `@uat-anon` spec (`uat-anon-live.spec.ts`): public request + booking pages as an anonymous visitor against the **real** UAT API; its blob joins the same merged report, and `uat-verify` is `success` only if this and the mocked shards both passed |
 | UAT → prod | `deploy-prod.yml` | refuses unless dev HEAD has `uat-verify` = success (emergency input `skip_uat_verify`) |
 
 A red `uat-verify` does not roll UAT back; it flags the build and blocks prod. A newer deploy

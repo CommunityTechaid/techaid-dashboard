@@ -264,12 +264,84 @@ jobs:
           retention-days: 7
           if-no-files-found: ignore
 
+  # Anonymous checks against the REAL UAT API (api-testing), which no @mocked test touches: the
+  # public pages call it with no token, so CI can exercise them. Read-only
+  # (e2e/tests/uat-anon-live.spec.ts, tag @uat-anon). The spec overrides storage state with an
+  # empty one, so no token is minted and e2e/.auth/uat-deployed.json need not exist. GitHub
+  # runners reach api-testing through Cloudflare: a 403 on /graphql here is always the edge
+  # (challenge / bot rule), never the app. Same supersede/cancel behaviour as uat-verify; the
+  # report job folds both results into one verdict.
+  uat-verify-live:
+    needs: deploy
+    runs-on: ubuntu-latest
+    concurrency:
+      group: uat-verify-live
+      cancel-in-progress: true
+    container:
+      image: mcr.microsoft.com/playwright:v1.65.1-noble
+      options: --ipc=host
+    env:
+      PLAYWRIGHT_IMAGE_VERSION: '1.65.1'
+      DEPLOYED_SHA: ${{ needs.deploy.outputs.deployed_sha }}
+    steps:
+      # Tests must match the build under test, not whatever dev is now.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.deploy.outputs.deployed_sha }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'npm'
+
+      - name: Wait for UAT to serve the deployed commit
+        # The SWA upload can return before the new bundle is live everywhere. version.ts stamps
+        # the 7-char commit into the main JS bundle (commit:`<sha>`), so poll until it appears.
+        shell: bash
+        run: |
+          SITE=https://app-testing.communitytechaid.org.uk
+          SHORT=${DEPLOYED_SHA:0:7}
+          for i in $(seq 1 18); do
+            MAIN=$(curl -fsS -H 'Cache-Control: no-cache' "$SITE/?cb=$RANDOM" | grep -oE 'main-[A-Za-z0-9]+\.js' | head -n 1 || true)
+            if [ -n "$MAIN" ] && curl -fsS "$SITE/$MAIN" | grep -qE "commit:.?$SHORT"; then
+              echo "UAT is serving $SHORT ($MAIN) after attempt $i"
+              exit 0
+            fi
+            echo "Attempt $i/18: UAT not yet serving $SHORT (main bundle: ${MAIN:-<not found>}); retrying in 10s"
+            sleep 10
+          done
+          echo "::error::UAT never served commit $SHORT within ~3 minutes (a newer deploy may have overtaken it, or the SWA upload did not propagate)."
+          exit 1
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Playwright image matches the locked @playwright/test
+        run: |
+          LOCKED=$(node -p "require('./node_modules/@playwright/test/package.json').version")
+          if [ "$LOCKED" != "$PLAYWRIGHT_IMAGE_VERSION" ]; then
+            echo "::error::@playwright/test is $LOCKED but the container is v$PLAYWRIGHT_IMAGE_VERSION. Bump the image tag and PLAYWRIGHT_IMAGE_VERSION in BOTH .github/workflows/ci.yml and .github/workflows/deploy-dev.yml."
+            exit 1
+          fi
+
+      - name: Run anonymous live checks against deployed UAT
+        run: npx playwright test --config playwright.config.uat.ts --grep @uat-anon --reporter=blob
+
+      - name: Upload blob report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: blob-report-live
+          path: blob-report/
+          retention-days: 7
+          if-no-files-found: ignore
+
   # Merges the shard blobs into one report and publishes the verdict. Runs whenever the deploy
   # succeeded, even if verification failed (that is its job). A CANCELLED verify means a newer
   # deploy superseded it (or someone cancelled it): then only this sha's status is set to
   # `error` so it is not left `pending` forever, with no issue or PR comments.
   uat-verify-report:
-    needs: [deploy, uat-verify]
+    needs: [deploy, uat-verify, uat-verify-live]
     if: always() && needs.deploy.result == 'success'
     runs-on: ubuntu-latest
     permissions:
@@ -280,7 +352,9 @@ jobs:
     env:
       DEPLOYED_SHA: ${{ needs.deploy.outputs.deployed_sha }}
       PREV_TAG: ${{ needs.deploy.outputs.prev_tag }}
-      VERIFY_RESULT: ${{ needs.uat-verify.result }}
+      # Combined verdict of the two verify jobs: cancelled if either was cancelled (superseded),
+      # success only if both succeeded, otherwise failure. Everything below reads this one value.
+      VERIFY_RESULT: ${{ (needs.uat-verify.result == 'cancelled' || needs.uat-verify-live.result == 'cancelled') && 'cancelled' || (needs.uat-verify.result == 'success' && needs.uat-verify-live.result == 'success') && 'success' || 'failure' }}
     steps:
       - uses: actions/checkout@v4
         with:
