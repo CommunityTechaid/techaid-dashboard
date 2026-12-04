@@ -423,6 +423,10 @@ jobs:
   uat-verify-m2m:
     needs: deploy
     runs-on: ubuntu-latest
+    # Informational (see the comment above): a failure here must not paint the whole deploy run red
+    # while the `uat-verify` status, which is what gates prod, is green. Drop this when the job
+    # joins the verdict.
+    continue-on-error: true
     # The `uat` environment (deployment branch policy: dev only) holds UAT_EDGE_KEY, the value of
     # the x-cta-ci-key header that Cloudflare WAF custom rule 2 accepts in place of an allow-listed
     # IP, for app-testing and api-testing only. GitHub's runner IPs stay blocked without it. It is

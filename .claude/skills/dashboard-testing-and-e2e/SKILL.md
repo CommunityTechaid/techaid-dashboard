@@ -67,14 +67,19 @@ none). It is read-only (one eligibility lookup, rate limit 20 / 600 s per IP, ne
 `deploy-dev.yml` (`--config playwright.config.uat.ts --grep @uat-anon`).
 
 `@uat-m2m` is the signed-in counterpart: a handful of live, strictly read-only tests (every list page in
-`uat-list-pages-live.spec.ts` except users and roles, `navigation`, `smoke`, `age-column-hidden`) that run
+`uat-list-pages-live.spec.ts` except users, roles and the two admin-only audit tabs, `navigation`, `smoke`,
+`age-column-hidden`, and `audit-permission-gate-live`) that run
 post-deploy as `uat-verify-m2m` with an Auth0 machine-to-machine token. That token has the seven `read:*`
 authorities (content, donorParents, donors, kits, organisations, requests, referees) and deliberately NOT
 `read:users` or `dev:tech`, so a test belongs in the tag only if it is read-only, needs nothing beyond those, and
 does not depend on a human identity (name or email, user or role admin). Tag by putting `@uat-m2m` in the test
 title. Specs that forward requests themselves with `route.fetch` and a hand-built `Authorization` header
-(tabs, exclude-status-filter, referee-notes, audit-system-label) or build their own request context
-(`UatGraphQLClient`, used by `membership-live`) are not known to send the Cloudflare edge key from CI, so they are not tagged yet.
+(tabs, exclude-status-filter, referee-notes, audit-system-label) are not known to send the Cloudflare edge
+key from CI, so they are not tagged yet. `UatGraphQLClient` does send it (when `UAT_EDGE_KEY` is set).
+Audit history is admin-only (`admin:kits` / `admin:organisations`, in the dashboard and the API):
+`audit-permission-gate-live` reads the token's authorities and asserts the tab and the API both follow
+them, so it passes for the M2M token (refused, tab absent) and for an admin token (answered, tab shown).
+`playwright.config.uat.ts` sets `actionTimeout: 30_000`: never rely on an unbounded click.
 The job is informational until it has a few green runs; the `uat-verify` verdict does not include it.
 
 Two helpers keep the mocked suite hermetic (no real network ever leaves the machine):
