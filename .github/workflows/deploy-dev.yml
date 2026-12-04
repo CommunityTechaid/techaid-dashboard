@@ -414,6 +414,146 @@ jobs:
           retention-days: 7
           if-no-files-found: ignore
 
+  # Read-only checks against the REAL UAT API as a machine-to-machine client instead of a human's
+  # 24h token (tag @uat-m2m: list pages, navigation, smoke; see the testing skill).
+  # INFORMATIONAL for now: it is NOT in `needs` of uat-verify-report, so its result does not touch
+  # the `uat-verify` commit status or the failing-verification issue, and its blob
+  # (blob-report-m2m) is not merged into the HTML report. Once it has a few green runs, add it to
+  # the report job's `needs`, to VERIFY_RESULT, and download its blob with the others.
+  uat-verify-m2m:
+    needs: deploy
+    runs-on: ubuntu-latest
+    # The `uat` environment (deployment branch policy: dev only) holds UAT_EDGE_KEY, the value of
+    # the x-cta-ci-key header that Cloudflare WAF custom rule 2 accepts in place of an allow-listed
+    # IP, for app-testing and api-testing only. GitHub's runner IPs stay blocked without it. It is
+    # passed only to the steps that call UAT (not to npm ci), and Playwright sends it from
+    # playwright.config.uat.ts. Rotate by changing the secret and the rule together.
+    environment: uat
+    permissions:
+      contents: read
+    concurrency:
+      group: uat-verify-m2m
+      cancel-in-progress: true
+    container:
+      image: mcr.microsoft.com/playwright:v1.65.1-noble
+      options: --ipc=host
+    env:
+      PLAYWRIGHT_IMAGE_VERSION: '1.65.1'
+      DEPLOYED_SHA: ${{ needs.deploy.outputs.deployed_sha }}
+    steps:
+      # Tests must match the build under test, not whatever dev is now.
+      # Same trusted-pin pattern and no npm cache as uat-verify (see there for why).
+      - uses: actions/checkout@v4
+        with:
+          ref: dev
+          fetch-depth: 0
+
+      - name: Pin the checkout to the deployed commit (a dev commit, checked)
+        shell: bash
+        run: |
+          # In the Playwright container the workspace belongs to another uid, so git refuses it
+          # ("dubious ownership") once actions/checkout's own exception is gone. First run, 2026-12-04.
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          git fetch --no-tags origin dev
+          if ! git merge-base --is-ancestor "$DEPLOYED_SHA" origin/dev; then
+            echo "::error::Deployed sha $DEPLOYED_SHA is not on dev's history; refusing to run it."
+            exit 1
+          fi
+          git checkout --detach "$DEPLOYED_SHA"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Wait for UAT to serve the deployed commit
+        # The SWA upload can return before the new bundle is live everywhere. version.ts stamps
+        # the 7-char commit into the main JS bundle (commit:`<sha>`), so poll until it appears.
+        # UAT_EDGE_KEY: see the comment on this job's `environment`.
+        shell: bash
+        env:
+          UAT_EDGE_KEY: ${{ secrets.UAT_EDGE_KEY }}
+        run: |
+          SITE=https://app-testing.communitytechaid.org.uk
+          SHORT=${DEPLOYED_SHA:0:7}
+          EDGE=()
+          if [ -n "$UAT_EDGE_KEY" ]; then EDGE=(-H "x-cta-ci-key: $UAT_EDGE_KEY"); else echo "::warning::UAT_EDGE_KEY is not set; Cloudflare will refuse GitHub's runners (403)."; fi
+          for i in $(seq 1 18); do
+            MAIN=$(curl -fsS "${EDGE[@]}" -H 'Cache-Control: no-cache' "$SITE/?cb=$RANDOM" | grep -oE 'main-[A-Za-z0-9]+\.js' | head -n 1 || true)
+            # Download first, then grep: `curl | grep -q` fails under the runner's pipefail, because grep -q
+            # exits on the first match and curl then dies writing to the closed pipe (curl: (23)).
+            if [ -n "$MAIN" ] && curl -fsS "${EDGE[@]}" -o "$RUNNER_TEMP/main.js" "$SITE/$MAIN" && grep -qE "commit:.?$SHORT" "$RUNNER_TEMP/main.js"; then
+              echo "UAT is serving $SHORT ($MAIN) after attempt $i"
+              exit 0
+            fi
+            echo "Attempt $i/18: UAT not yet serving $SHORT (main bundle: ${MAIN:-<not found>}); retrying in 10s"
+            sleep 10
+          done
+          echo "::error::UAT never served commit $SHORT within ~3 minutes (a newer deploy may have overtaken it, or the SWA upload did not propagate)."
+          exit 1
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Playwright image matches the locked @playwright/test
+        run: |
+          LOCKED=$(node -p "require('./node_modules/@playwright/test/package.json').version")
+          if [ "$LOCKED" != "$PLAYWRIGHT_IMAGE_VERSION" ]; then
+            echo "::error::@playwright/test is $LOCKED but the container is v$PLAYWRIGHT_IMAGE_VERSION. Bump the image tag and PLAYWRIGHT_IMAGE_VERSION in BOTH .github/workflows/ci.yml and .github/workflows/deploy-dev.yml."
+            exit 1
+          fi
+
+      - name: Mint a machine-to-machine token and save it as the e2e storage state
+        # Client-credentials grant for the Auth0 app "TechAid E2E CI - UAT only". Its token carries
+        # the seven read:* authorities WITHOUT read:users (the tenant is shared with production, so
+        # users and roles are real staff data) and no dev:tech wildcard. api-testing accepts the
+        # client because its id is in AUTH0_ALLOWED_CLIENTS. The secret is step-scoped and never
+        # echoed; only the token's expiry is printed (by save-token.mjs).
+        env:
+          AUTH0_E2E_CLIENT_ID: ${{ vars.AUTH0_E2E_CLIENT_ID }}
+          AUTH0_E2E_CLIENT_SECRET: ${{ secrets.AUTH0_E2E_CLIENT_SECRET }}
+        run: |
+          if [ -z "$AUTH0_E2E_CLIENT_ID" ] || [ -z "$AUTH0_E2E_CLIENT_SECRET" ]; then
+            echo "::error::AUTH0_E2E_CLIENT_ID (variable) or AUTH0_E2E_CLIENT_SECRET (secret) is not set in the uat environment."
+            exit 1
+          fi
+          TOKEN=$(node -e '
+            (async () => {
+              const res = await fetch("https://techaid-auth.eu.auth0.com/oauth/token", {
+                method: "POST",
+                headers: { "content-type": "application/json" },
+                body: JSON.stringify({
+                  grant_type: "client_credentials",
+                  client_id: process.env.AUTH0_E2E_CLIENT_ID,
+                  client_secret: process.env.AUTH0_E2E_CLIENT_SECRET,
+                  audience: "https://api.communitytechaid.org.uk",
+                }),
+              });
+              const body = await res.json().catch(() => ({}));
+              if (!res.ok || !body.access_token) {
+                console.error("Auth0 token request failed: HTTP " + res.status + " " + (body.error || "") + " " + (body.error_description || ""));
+                process.exitCode = 1;
+                return;
+              }
+              process.stdout.write(body.access_token);
+            })();
+          ')
+          echo "::add-mask::$TOKEN"
+          E2E_BEARER_TOKEN="$TOKEN" node e2e/save-token.mjs
+
+      - name: Run read-only live checks against deployed UAT as the M2M client
+        env:
+          UAT_EDGE_KEY: ${{ secrets.UAT_EDGE_KEY }}
+        run: npx playwright test --config playwright.config.uat.ts --grep @uat-m2m --reporter=blob
+
+      - name: Upload blob report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: blob-report-m2m
+          path: blob-report/
+          retention-days: 7
+          if-no-files-found: ignore
+
   # Merges the shard blobs into one report and publishes the verdict. Runs whenever the deploy
   # succeeded, even if verification failed (that is its job). A CANCELLED verify means a newer
   # deploy superseded it (or someone cancelled it): then only this sha's status is set to

@@ -6,7 +6,7 @@ import { test, expect } from '@playwright/test';
  * using the dev server started with `ng serve --configuration uat`.
  */
 test.describe('Smoke', () => {
-  test('app loads and shows dashboard', async ({ page }) => {
+  test('app loads and shows dashboard @uat-m2m', async ({ page }) => {
     const consoleErrors: string[] = [];
     page.on('console', msg => {
       if (msg.type() === 'error') {
@@ -42,7 +42,7 @@ test.describe('Smoke', () => {
     expect(angularErrors, `Unexpected console errors: ${angularErrors.join('\n')}`).toHaveLength(0);
   });
 
-  test('user profile is available in header', async ({ page }) => {
+  test('user profile is available in header @uat-m2m', async ({ page }) => {
     await page.goto('/');
     await expect(page.locator('app-root')).toBeVisible();
     // Header should render (app-header or nav element)

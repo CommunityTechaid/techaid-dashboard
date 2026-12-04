@@ -7,7 +7,7 @@ import { test, expect } from '@playwright/test';
  * rather than specific row counts.
  */
 test.describe('Navigation', () => {
-  test('dashboard loads', async ({ page }) => {
+  test('dashboard loads @uat-m2m', async ({ page }) => {
     await page.goto('/dashboard');
     await expect(page.locator('app-root')).toBeVisible();
     await expect(page).not.toHaveURL(/auth0\.com/);
@@ -17,7 +17,7 @@ test.describe('Navigation', () => {
     await expect(page.locator('app-header').first()).toBeVisible();
   });
 
-  test('devices list loads', async ({ page }) => {
+  test('devices list loads @uat-m2m', async ({ page }) => {
     await page.goto('/dashboard/devices');
     await expect(page).not.toHaveURL(/auth0\.com/);
     // Wait for either a table or a "no results" message
@@ -26,7 +26,7 @@ test.describe('Navigation', () => {
     ).toBeVisible({ timeout: 15_000 });
   });
 
-  test('donors list loads', async ({ page }) => {
+  test('donors list loads @uat-m2m', async ({ page }) => {
     await page.goto('/dashboard/donors');
     await expect(page).not.toHaveURL(/auth0\.com/);
     await expect(
@@ -34,7 +34,7 @@ test.describe('Navigation', () => {
     ).toBeVisible({ timeout: 15_000 });
   });
 
-  test('device requests list loads', async ({ page }) => {
+  test('device requests list loads @uat-m2m', async ({ page }) => {
     await page.goto('/dashboard/device-requests');
     await expect(page).not.toHaveURL(/auth0\.com/);
     await expect(
@@ -42,7 +42,7 @@ test.describe('Navigation', () => {
     ).toBeVisible({ timeout: 15_000 });
   });
 
-  test('referring organisations list loads', async ({ page }) => {
+  test('referring organisations list loads @uat-m2m', async ({ page }) => {
     await page.goto('/dashboard/referring-organisations');
     await expect(page).not.toHaveURL(/auth0\.com/);
     await expect(
@@ -58,7 +58,7 @@ test.describe('Navigation', () => {
     ).toBeVisible({ timeout: 15_000 });
   });
 
-  test('unknown routes stay within the app without crashing', async ({ page }) => {
+  test('unknown routes stay within the app without crashing @uat-m2m', async ({ page }) => {
     // The core-widgets catch-all `{ path: '**', component: PostDataComponent }` fires before
     // the app-level redirect to /404, so unknown paths render PostDataComponent rather than
     // App404. The important thing is that the app doesn't crash or redirect to Auth0.

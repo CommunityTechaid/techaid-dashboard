@@ -66,6 +66,17 @@ none). It is read-only (one eligibility lookup, rate limit 20 / 600 s per IP, ne
 `@mocked` so `e2e:fast` never selects it, and runs only post-deploy as `uat-verify-live` in
 `deploy-dev.yml` (`--config playwright.config.uat.ts --grep @uat-anon`).
 
+`@uat-m2m` is the signed-in counterpart: a handful of live, strictly read-only tests (every list page in
+`uat-list-pages-live.spec.ts` except users and roles, `navigation`, `smoke`, `age-column-hidden`) that run
+post-deploy as `uat-verify-m2m` with an Auth0 machine-to-machine token. That token has the seven `read:*`
+authorities (content, donorParents, donors, kits, organisations, requests, referees) and deliberately NOT
+`read:users` or `dev:tech`, so a test belongs in the tag only if it is read-only, needs nothing beyond those, and
+does not depend on a human identity (name or email, user or role admin). Tag by putting `@uat-m2m` in the test
+title. Specs that forward requests themselves with `route.fetch` and a hand-built `Authorization` header
+(tabs, exclude-status-filter, referee-notes, audit-system-label) or build their own request context
+(`UatGraphQLClient`, used by `membership-live`) are not known to send the Cloudflare edge key from CI, so they are not tagged yet.
+The job is informational until it has a few green runs; the `uat-verify` verdict does not include it.
+
 Two helpers keep the mocked suite hermetic (no real network ever leaves the machine):
 - `e2e/helpers/places-proxy.ts` (`stubPlacesProxy`) — routes the Google-Places-proxy Worker host so
   typing into the booking address field never fires a real debounced GET. The directive under test
