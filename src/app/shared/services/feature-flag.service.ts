@@ -30,6 +30,14 @@ export const TOWER_HAMLETS_BOROUGH_FLAG = 'tower-hamlets-borough-support';
 export const NATIVE_EQUALITIES_FLAG = 'native-equalities-form';
 
 /**
+ * Stock-based availability (techaid-dashboard#353 / techaid-server#71). Off → "Auto from stock"
+ * resolves to Off everywhere and the Device Availability tab neither shows the Stock-based
+ * availability card nor sends any stock field to the API (a server without the feature rejects
+ * unknown fields).
+ */
+export const STOCK_BASED_AVAILABILITY_FLAG = 'stock-based-availability';
+
+/**
  * Membership support (tiers, yearly allowance, membership contacts — techaid-server#311).
  * Off → the dashboard neither shows nor queries any membership field.
  */

@@ -147,6 +147,20 @@ const FLAG_LABELS: Record<string, FlagCopy> = {
       'Off = referrers answer the equalities questions in the Typeform embed, as before. Safe to switch ' +
       'either way at any time: a referrer already on the native form can still submit it.',
   },
+  'stock-based-availability': {
+    label: 'Stock-Based Availability (Auto from stock)',
+    description:
+      'Lets a borough\'s device type be set to "Auto from stock" on Admin Panel → Device Availability, so it ' +
+      'is offered on the public request form only while TaDa holds enough of that device. Stock is every ' +
+      'device of that type at "Assessment check completed" or "Quality check completed", across all ' +
+      'boroughs, not archived and not already assigned to a request. Each device type has a minimum, set in ' +
+      'the Stock-based availability card on the same tab; a type with Auto and no minimum stays closed. ' +
+      'Turning this on changes nothing on the public form until a cell is set to Auto and that device type ' +
+      'has a minimum.',
+    offMeaning:
+      'Off = Auto from stock is treated as Off everywhere and the Stock-based availability card is hidden. ' +
+      'Saved minimums are kept, so switching it back on restores them.',
+  },
 };
 
 // Shown instead of a blank line for a flag with no entry above — a flag added server-side

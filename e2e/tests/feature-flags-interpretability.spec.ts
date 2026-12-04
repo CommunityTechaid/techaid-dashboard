@@ -40,6 +40,7 @@ const SERVER_FLAGS = [
   { key: 'borough-availability-rules', enabled: false, updatedAt: '2026-08-17T10:00:00Z' },
   { key: 'membership-support', enabled: false, updatedAt: '2026-11-02T10:00:00Z' },
   { key: 'native-equalities-form', enabled: false, updatedAt: '2026-11-16T10:00:00Z' },
+  { key: 'stock-based-availability', enabled: false, updatedAt: '2026-12-03T10:00:00Z' },
 ];
 
 /** Permanently on in production and hidden from the tab (see `hidden` in FLAG_LABELS). Their
@@ -137,6 +138,13 @@ test.describe('feature flags interpretability @mocked', () => {
     // Seeded by techaid-server V26.11.16.1000 (6.2.0); shipped to dev with no copy here.
     await expect(rowFor(page, 'native-equalities-form')).toContainText('Native Equalities Form');
     await expect(rowFor(page, 'native-equalities-form')).not.toContainText('No description recorded');
+    // Seeded by techaid-server (#71) with the stock-based availability work (#353).
+    const stock = rowFor(page, 'stock-based-availability');
+    await expect(stock).toContainText('Stock-Based Availability (Auto from stock)');
+    await expect(stock).toContainText('Assessment check completed');
+    await expect(stock).toContainText('a type with Auto and no minimum stays closed');
+    await expect(stock).toContainText('Saved minimums are kept, so switching it back on restores them.');
+    await expect(stock).not.toContainText('No description recorded');
   });
 
   test('hides flags that are permanently on, so nobody can switch them off from here', async ({ page }) => {

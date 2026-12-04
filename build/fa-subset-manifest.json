@@ -1,6 +1,6 @@
 {
   "fontAwesomeVersion": "7.3.1",
-  "generatedAt": "2026-12-03T22:23:09.908Z",
+  "generatedAt": "2026-12-04T08:45:51.215Z",
   "icons": [
     {
       "name": "fa-address-book",
@@ -199,6 +199,10 @@
       "codepoint": "f110"
     },
     {
+      "name": "fa-sync-alt",
+      "codepoint": "f2f1"
+    },
+    {
       "name": "fa-table",
       "codepoint": "f0ce"
     },
@@ -273,7 +277,7 @@
     {
       "file": "fa-solid-900.woff2",
       "before": 119488,
-      "after": 6468
+      "after": 6636
     },
     {
       "file": "fa-brands-400.woff2",

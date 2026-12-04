@@ -59,6 +59,7 @@ export const SETTING_TYPES = [
   { value: 'FEATURE_FLAG', label: 'Feature flags' },
   { value: 'BOROUGH_GROUP', label: 'Borough groups' },
   { value: 'BOROUGH_AVAILABILITY', label: 'Device availability' },
+  { value: 'STOCK_THRESHOLD', label: 'Stock minimums' },
   { value: 'LIMIT_EXCEPTION', label: 'Limit exceptions' },
   { value: 'ADMIN_CONFIG', label: 'Admin config (public-request switches, membership & task-alerts email)' },
   { value: 'DELIVERY_CONFIG', label: 'Delivery settings & days' },
@@ -112,6 +113,9 @@ function settingOf(c: SettingChange): string {
     case 'BOROUGH_AVAILABILITY':
       // settingKey is `groupId:deviceType`.
       return `Borough group "${label}" / ${deviceLabel(c.settingKey.split(':').pop() ?? '')}`;
+    case 'STOCK_THRESHOLD':
+      // settingKey is the DeviceType key, e.g. `phones`.
+      return `Stock minimum — ${deviceLabel(c.settingKey)}`;
     case 'LIMIT_EXCEPTION':
       return `Limit exception "${label}"`;
     case 'DELIVERY_CONFIG':
@@ -155,6 +159,13 @@ function deliveryChangeOf(c: SettingChange): string | null {
       const from = c.changeType === 'CREATED' ? null : c.oldValue;
       const to = c.changeType === 'DELETED' ? null : c.newValue;
       return `boroughs: ${list(from)} → ${list(to)}`;
+    }
+    case 'STOCK_THRESHOLD': {
+      // Null on either side = no minimum set; say so rather than render a bare arrow.
+      const show = (v: string | null) => (v == null || v === '' ? 'none' : v);
+      const from = c.changeType === 'CREATED' ? 'none' : show(c.oldValue);
+      const to = c.changeType === 'DELETED' ? 'none' : show(c.newValue);
+      return `minimum: ${from} → ${to}`;
     }
     default:
       return null;

@@ -126,12 +126,15 @@
                       class="btn btn-sm p-1 border-0 bg-transparent"
                       [attr.data-testid]="'cell-' + group.id + '-' + column.key"
                       [disabled]="saving() || isGloballyOff(column.key)"
-                      [attr.aria-label]="column.label + ' in ' + group.name + ': ' + modeOf(group, column.key)
+                      [attr.aria-label]="column.label + ' in ' + group.name + ': '
+                        + (stockEnabled() && modeOf(group, column.key) === 'AUTO' ? autoDetail(group, column.key) : modeOf(group, column.key))
                         + (isGloballyOff(column.key) ? ' (disabled: switched off for all boroughs)' : '')"
+                      [attr.title]="stockEnabled() && modeOf(group, column.key) === 'AUTO' ? autoDetail(group, column.key) : null"
+                      [attr.data-auto-state]="stockEnabled() && modeOf(group, column.key) === 'AUTO' ? (isAutoOpen(group, column.key) ? 'open' : 'closed') : null"
                       [class.border]="isEditing(group, column)"
                       (click)="toggleEditor(group, column)"
                     >
-                      <span class="badge rounded-pill" [class]="chipClass(modeOf(group, column.key))">
+                      <span class="badge rounded-pill" [class]="cellChipClass(group, column.key)">
                         <i [class]="chipIcon(modeOf(group, column.key))"></i>
                       </span>
                     </button>
@@ -200,6 +203,23 @@
                             Offered in {{ group.boroughs.join(' and ') }}, regardless of stock.
                           } @else if (modeOf(group, column.key) === 'OFF') {
                             Hidden from the public request form in {{ group.boroughs.join(' and ') }}.
+                          } @else if (stockEnabled()) {
+                            <!-- Flag on: AUTO is live. Explain what it does for THIS cell, and keep a
+                                 warning only for the case that stays closed whatever the stock. -->
+                            @if (!stockLoaded()) {
+                              <span data-testid="auto-explainer">Stock levels are not loaded, so this cell's state is unknown.</span>
+                            } @else if (minimumOf(column.key) === null) {
+                              <span class="text-danger" data-testid="auto-no-minimum">
+                                Set a minimum in Stock-based availability below, or this stays closed.
+                              </span>
+                            } @else {
+                              <span data-testid="auto-explainer">
+                                Offered in {{ group.boroughs.join(' and ') }} only while TaDa holds at least
+                                {{ minimumOf(column.key) }} {{ column.label.toLowerCase() }}.
+                                {{ levelOf(column.key)?.inStock ?? 0 }} in stock now, so this is
+                                <strong>{{ isAutoOpen(group, column.key) ? 'offered' : 'closed' }}</strong>.
+                              </span>
+                            }
                           } @else {
                             <!-- The stock feed AUTO needs does not exist yet, so the mode is inert.
                                  Saying so here is the difference between an admin understanding
@@ -226,13 +246,19 @@
                 </tr>
               }
 
-              @if (hasAuto(group)) {
+              @if (autoWarningVisible(group)) {
                 <tr>
                   <td [attr.colspan]="columns.length + 2" class="py-1">
                     <div class="alert alert-warning py-2 mb-0 small" [attr.data-testid]="'auto-warning-' + group.id">
-                      Some device types in {{ group.name }} are set to <strong>Auto from stock</strong>,
-                      which is not yet implemented — they are treated as <strong>Off</strong> and will
-                      not be offered.
+                      @if (stockEnabled()) {
+                        Some device types in {{ group.name }} are set to <strong>Auto from stock</strong>
+                        but have no minimum in Stock-based availability below — they stay
+                        <strong>closed</strong> and will not be offered until a minimum is set.
+                      } @else {
+                        Some device types in {{ group.name }} are set to <strong>Auto from stock</strong>,
+                        which is not yet implemented — they are treated as <strong>Off</strong> and will
+                        not be offered.
+                      }
                     </div>
                   </td>
                 </tr>
@@ -244,6 +270,108 @@
     }
   </div>
 </div>
+
+@if (stockEnabled() && !loading() && !loadError()) {
+  <div class="card shadow mb-4" data-testid="stock-card">
+    <div class="card-header py-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+      <div>
+        <h6 class="m-0 fw-bold text-primary">Stock-based availability</h6>
+        @if (stockCountedAt()) {
+          <div class="text-muted small mt-1" data-testid="stock-counted-at">
+            <em>Stock counted at {{ stockCountedAt() | date: 'HH:mm' }}</em>
+          </div>
+        }
+      </div>
+      <button
+        type="button"
+        class="btn btn-outline-secondary btn-sm"
+        data-testid="stock-refresh"
+        [disabled]="stockLoading() || saving()"
+        (click)="loadStock()"
+      >
+        <i class="fas fa-sync-alt" [class.fa-spin]="stockLoading()"></i> Refresh counts
+      </button>
+    </div>
+    <div class="card-body">
+      <p class="text-muted small">
+        Stock is one pool across all boroughs. In stock counts devices at Assessment check completed or
+        Quality check completed, excluding archived and assigned devices. A device type set to Auto is offered
+        only while its stock is at or above the minimum; with no minimum it stays closed.
+      </p>
+
+      @if (stockError()) {
+        <div class="alert alert-danger mb-0" role="alert" data-testid="stock-load-error">
+          Could not load the stock levels, so minimums cannot be shown or saved.
+          <button type="button" class="btn btn-link btn-sm p-0 align-baseline" data-testid="stock-retry" (click)="loadStock()">
+            Try again
+          </button>
+        </div>
+      } @else if (!stockLoaded()) {
+        <div class="text-center py-3">
+          <div class="spinner-border spinner-border-sm text-primary" role="status">
+            <span class="visually-hidden">Loading stock levels…</span>
+          </div>
+        </div>
+      } @else {
+        <div class="table-responsive">
+          <table class="table table-sm align-middle mb-0" data-testid="stock-table">
+            <thead>
+              <tr>
+                <th scope="col">Device</th>
+                <th scope="col" class="text-center">In stock</th>
+                <th scope="col" style="min-width: 10rem;">Minimum needed to offer</th>
+                <th scope="col" class="text-center">Auto status</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (column of columns; track column.key) {
+                <tr [attr.data-testid]="'stock-row-' + column.key">
+                  <th scope="row" class="fw-normal"><i [class]="column.icon"></i> {{ column.label }}</th>
+                  <td class="text-center" [attr.data-testid]="'stock-count-' + column.key">
+                    {{ levelOf(column.key)?.inStock ?? 0 }}
+                  </td>
+                  <td>
+                    <label class="visually-hidden" [for]="'stock-min-' + column.key">
+                      Minimum {{ column.label }} in stock needed to offer
+                    </label>
+                    <input
+                      type="number"
+                      min="0"
+                      step="1"
+                      class="form-control form-control-sm"
+                      style="max-width: 8rem;"
+                      placeholder="No minimum"
+                      [id]="'stock-min-' + column.key"
+                      [attr.data-testid]="'stock-min-' + column.key"
+                      [class.is-invalid]="minimumInvalid(column.key)"
+                      [disabled]="saving()"
+                      [ngModel]="minimums[column.key]"
+                      (ngModelChange)="setMinimum(column.key, $event)"
+                      [name]="'stockMin-' + column.key"
+                    />
+                  </td>
+                  <td class="text-center" [attr.data-testid]="'stock-state-' + column.key">
+                    @switch (stockState(column.key)) {
+                      @case ('OPEN') {
+                        <span class="badge bg-success"><i class="fas fa-bolt"></i> Open</span>
+                      }
+                      @case ('CLOSED') {
+                        <span class="badge bg-transparent text-secondary border border-secondary"><i class="fas fa-ban"></i> Closed</span>
+                      }
+                      @default {
+                        <span class="badge bg-light text-muted border">No minimum</span>
+                      }
+                    }
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+    </div>
+  </div>
+}
 
 <div class="card shadow mb-4">
   <div class="card-header py-3 d-flex justify-content-between align-items-center">
