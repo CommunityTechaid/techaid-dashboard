@@ -267,7 +267,9 @@ jobs:
           if [ -n "$UAT_EDGE_KEY" ]; then EDGE=(-H "x-cta-ci-key: $UAT_EDGE_KEY"); else echo "::warning::UAT_EDGE_KEY is not set; Cloudflare will refuse GitHub's runners (403)."; fi
           for i in $(seq 1 18); do
             MAIN=$(curl -fsS "${EDGE[@]}" -H 'Cache-Control: no-cache' "$SITE/?cb=$RANDOM" | grep -oE 'main-[A-Za-z0-9]+\.js' | head -n 1 || true)
-            if [ -n "$MAIN" ] && curl -fsS "${EDGE[@]}" "$SITE/$MAIN" | grep -qE "commit:.?$SHORT"; then
+            # Download first, then grep: `curl | grep -q` fails under the runner's pipefail, because grep -q
+            # exits on the first match and curl then dies writing to the closed pipe (curl: (23)).
+            if [ -n "$MAIN" ] && curl -fsS "${EDGE[@]}" -o "$RUNNER_TEMP/main.js" "$SITE/$MAIN" && grep -qE "commit:.?$SHORT" "$RUNNER_TEMP/main.js"; then
               echo "UAT is serving $SHORT ($MAIN) after attempt $i"
               exit 0
             fi
@@ -375,7 +377,9 @@ jobs:
           if [ -n "$UAT_EDGE_KEY" ]; then EDGE=(-H "x-cta-ci-key: $UAT_EDGE_KEY"); else echo "::warning::UAT_EDGE_KEY is not set; Cloudflare will refuse GitHub's runners (403)."; fi
           for i in $(seq 1 18); do
             MAIN=$(curl -fsS "${EDGE[@]}" -H 'Cache-Control: no-cache' "$SITE/?cb=$RANDOM" | grep -oE 'main-[A-Za-z0-9]+\.js' | head -n 1 || true)
-            if [ -n "$MAIN" ] && curl -fsS "${EDGE[@]}" "$SITE/$MAIN" | grep -qE "commit:.?$SHORT"; then
+            # Download first, then grep: `curl | grep -q` fails under the runner's pipefail, because grep -q
+            # exits on the first match and curl then dies writing to the closed pipe (curl: (23)).
+            if [ -n "$MAIN" ] && curl -fsS "${EDGE[@]}" -o "$RUNNER_TEMP/main.js" "$SITE/$MAIN" && grep -qE "commit:.?$SHORT" "$RUNNER_TEMP/main.js"; then
               echo "UAT is serving $SHORT ($MAIN) after attempt $i"
               exit 0
             fi
