@@ -12,7 +12,7 @@
  * copy fails this spec rather than quietly shipping a blank row.
  *
  * The other assertions pin the meaning-carrying parts that a bare on/off switch cannot
- * convey: that "off" is shadow mode for the two enforcement guards, and that the two
+ * convey: that "off" is shadow mode for the three enforcement guards, and that the two
  * ward-lookup flags depend on each other.
  *
  * The `critical` confirm-before-disabling path lost its only user when gdpr-in-app-cleanup
@@ -35,6 +35,7 @@ const SERVER_FLAGS = [
   { key: 'update-scanner', enabled: false, updatedAt: '2026-08-01T10:00:00Z' },
   { key: 'wipe-cert-enforcement', enabled: false, updatedAt: '2026-08-01T10:00:00Z' },
   { key: 'blocking-flag-enforcement', enabled: false, updatedAt: '2026-08-01T10:00:00Z' },
+  { key: 'battery-health-enforcement', enabled: false, updatedAt: '2026-11-10T07:11:55Z' },
   { key: 'tower-hamlets-borough-support', enabled: false, updatedAt: '2026-08-13T10:00:00Z' },
   { key: 'streamlined-ward-lookup', enabled: false, updatedAt: '2026-08-14T10:00:00Z' },
   { key: 'borough-availability-rules', enabled: false, updatedAt: '2026-08-17T10:00:00Z' },
@@ -145,6 +146,11 @@ test.describe('feature flags interpretability @mocked', () => {
     await expect(stock).toContainText('a type with Auto and no minimum stays closed');
     await expect(stock).toContainText('Saved minimums are kept, so switching it back on restores them.');
     await expect(stock).not.toContainText('No description recorded');
+    // Seeded by techaid-server V26.11.04.1000 (#264) and live in production with no copy here.
+    const battery = rowFor(page, 'battery-health-enforcement');
+    await expect(battery).toContainText('Block Allocation of Low-Battery Devices');
+    await expect(battery).toContainText('50% or below');
+    await expect(battery).not.toContainText('No description recorded');
   });
 
   test('hides flags that are permanently on, so nobody can switch them off from here', async ({ page }) => {
@@ -162,14 +168,14 @@ test.describe('feature flags interpretability @mocked', () => {
     await expect(rowFor(page, 'delivery-booking')).toHaveCount(1);
   });
 
-  test('says that OFF is shadow mode for the two enforcement guards', async ({ page }) => {
+  test('says that OFF is shadow mode for the three enforcement guards', async ({ page }) => {
     test.setTimeout(60_000);
     await installMocks(page);
     await openFlagsTab(page);
 
     // The whole point: a bare on/off switch implies "off = not checked", which is wrong
-    // for these two. If this wording is lost the page is actively misleading again.
-    for (const key of ['wipe-cert-enforcement', 'blocking-flag-enforcement']) {
+    // for these. If this wording is lost the page is actively misleading again.
+    for (const key of ['wipe-cert-enforcement', 'blocking-flag-enforcement', 'battery-health-enforcement']) {
       await expect(rowFor(page, key)).toContainText('Off does NOT mean unchecked');
       await expect(rowFor(page, key)).toContainText('shadow mode');
     }
@@ -226,6 +232,11 @@ test.describe('feature flags interpretability @mocked', () => {
       // not the empty string that used to render as a blank gap.
       const text = (await row.innerText()).replace(key, '').trim();
       expect(text.length, `flag ${key} rendered no descriptive copy`).toBeGreaterThan(40);
+      // The fallback is itself longer than 40 characters, so the length check alone let
+      // battery-health-enforcement reach production showing it. Only the unknown key may.
+      if (key !== 'some-future-flag') {
+        await expect(row, `flag ${key} has no copy in FLAG_LABELS`).not.toContainText('No description recorded');
+      }
     }
 
     // The unknown key still gets an explicit fallback rather than a silent blank.

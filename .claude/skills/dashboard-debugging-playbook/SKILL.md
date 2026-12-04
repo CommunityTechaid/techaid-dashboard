@@ -337,7 +337,8 @@ outside the control, and the device-request index applies a default `is_sales` f
 "missing" until you clear it).
 
 **Discriminating experiment:** the `@mocked` subset (`npm run e2e:fast`) stubs all GraphQL and mints a
-fake JWT — it needs **no** token and is what CI runs. If `e2e:fast` is green but the live suite fails
+fake JWT — it needs **no** token and is what CI runs (`@smoke` on PRs, the whole subset against
+deployed UAT after each deploy as `uat-verify`). If `e2e:fast` is green but the live suite fails
 broadly on auth, the token (not the code) is the problem.
 
 ---

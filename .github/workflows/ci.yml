@@ -1,12 +1,26 @@
 name: CI
 
-# Gate for dev: lint, production build, and the fully-mocked e2e subset.
+# PR gate for dev: lint, production build, a small @smoke e2e subset, and a
+# GitHub dependency review (PRs only).
 #
-# The e2e job needs NO secrets: the @mocked specs stub every GraphQL call via
+# The full @mocked suite (~550 tests) is NOT part of the PR gate any more: it
+# runs against the DEPLOYED UAT site after every dev deploy (deploy-dev.yml,
+# job `uat-verify`), and the production deploy is gated on that result (commit
+# status `uat-verify`). That keeps PRs fast while still running every spec
+# against a real, CSP-bearing build before anything reaches production. The
+# sharded e2e-mocked job below remains available on demand (workflow_dispatch
+# with `full_e2e`) for pre-merge confidence on large refactors.
+#
+# The e2e jobs need NO secrets: the @mocked specs stub every GraphQL call via
 # page.route, and auth0-spa-js never verifies the signature of cached tokens,
 # so a self-minted JWT satisfies the SDK. Specs that need live UAT data are
 # excluded here (they self-skip or fail without a real bearer token) — they
 # run locally pre-merge per docs/digital-hygiene-remediation.md.
+#
+# The @smoke tag marks ~20 fast, already-@mocked tests (anonymous public form,
+# expired-session redirect, one native table, a save and an error toast, the
+# public booking page, CSP, permission gating, lazy chunks): "is the app
+# fundamentally alive and safe". Every smoke test must also be @mocked.
 #
 # Runs on push to dev as well as on PRs. PR-only was not enough: #147 merged
 # with a red lint job, which then failed on dev and made every later PR inherit
@@ -21,6 +35,14 @@ on:
     branches:
       - dev
   workflow_dispatch:
+    inputs:
+      full_e2e:
+        description: >-
+          Also run the WHOLE @mocked e2e suite (4 shards) before merge, e.g. for a big
+          refactor. Off by default: the full suite normally runs against deployed UAT
+          after each dev deploy (deploy-dev.yml, job uat-verify).
+        type: boolean
+        default: false
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -96,7 +118,79 @@ jobs:
       - name: Production build
         run: npx ng build --configuration production
 
+  e2e-smoke:
+    runs-on: ubuntu-latest
+    # One runner is enough: ~20 tests, ~30 s of test time on 2 workers; set-up dominates.
+    # Same Playwright image and version check as the full suite below (see the comments there).
+    container:
+      image: mcr.microsoft.com/playwright:v1.65.1-noble
+      options: --ipc=host
+    env:
+      PLAYWRIGHT_IMAGE_VERSION: '1.65.1'
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Playwright image matches the locked @playwright/test
+        run: |
+          LOCKED=$(node -p "require('./node_modules/@playwright/test/package.json').version")
+          if [ "$LOCKED" != "$PLAYWRIGHT_IMAGE_VERSION" ]; then
+            echo "::error::@playwright/test is $LOCKED but the CI container is v$PLAYWRIGHT_IMAGE_VERSION. Bump the image tag and PLAYWRIGHT_IMAGE_VERSION in .github/workflows/ci.yml."
+            exit 1
+          fi
+
+      - name: Mint fake token for the mocked subset
+        # Fake credentials, real format: the SDK only checks structure and
+        # expiry of cached tokens, and all GraphQL is page.route-stubbed. The token
+        # carries the STAFF permission set (e2e/helpers/staff-permissions.json).
+        run: |
+          TOKEN=$(node e2e/mint-fake-token.mjs)
+          E2E_BEARER_TOKEN="$TOKEN" node e2e/save-token.mjs
+
+      - name: Run smoke e2e subset
+        run: npm run e2e:smoke
+
+      - name: Skip hygiene — summary and >40% ceiling
+        # Runs even when tests fail so the summary still lands; its own exit
+        # code only reflects the skip ratio, never masks the test result.
+        if: always()
+        run: node e2e/check-skips.mjs test-results/results.json
+
+      - name: Upload Playwright report on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report-smoke
+          path: playwright-report/
+          retention-days: 7
+
+  dependency-review:
+    # Pull requests only: the action diffs the dependency manifests between the PR's base and
+    # head, so there is nothing to compare on a push or a manual dispatch. Read-only token
+    # (contents: read from the top of the file) is enough; PR-comment summaries would need
+    # pull-requests: write, which this gate deliberately does not take.
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Dependency review
+        uses: actions/dependency-review-action@v4
+        with:
+          fail-on-severity: high
+
   e2e-mocked:
+    # On-demand only: the whole @mocked suite runs against deployed UAT after each dev deploy
+    # (deploy-dev.yml, job `uat-verify`). Dispatch this workflow with `full_e2e` ticked to run it
+    # here before merging, e.g. for a large refactor.
+    if: github.event_name == 'workflow_dispatch' && inputs.full_e2e
     runs-on: ubuntu-latest
     # Split across 4 runners (Playwright --shard). Playwright shards by test count, in file order,
     # and a file whose tests run in order is never split - so one slow file sets the job's length.

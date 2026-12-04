@@ -25,7 +25,7 @@ interface FlagCopy {
   description: string;
   /**
    * What OFF means for THIS flag. Load-bearing: "off" does not mean the same thing
-   * across these flags, and a bare on/off switch implies it does. Two of them are
+   * across these flags, and a bare on/off switch implies it does. Three of them are
    * enforcement guards where off is shadow mode (still evaluated, still logged, but
    * allowed); the rest genuinely hide or switch a feature.
    */
@@ -85,6 +85,20 @@ const FLAG_LABELS: Record<string, FlagCopy> = {
     offMeaning:
       'Off does NOT mean unchecked — off is shadow mode: every change is still checked and logged, ' +
       'but allowed through. On rejects it with an error.',
+  },
+  'battery-health-enforcement': {
+    label: 'Block Allocation of Low-Battery Devices',
+    description:
+      'Enforce the battery-health check on laptops, tablets and smartphones. Such a device whose battery ' +
+      'health is 50% or below, or that has no battery reading recorded, cannot be moved to "Assessment ' +
+      'check completed", "Quality check completed" or "Collection/drop off to beneficiary arranged". ' +
+      '50% or below is the same red band shown on the device page. The check applies whether the device ' +
+      'is edited on its own, in a bulk edit, or updated automatically. Desktops and all-in-ones have no ' +
+      'battery and are never checked; delivered, recycling and repair-return are always allowed.',
+    offMeaning:
+      'Off does NOT mean unchecked — off is shadow mode: every change is still checked and logged, ' +
+      'but allowed through. On rejects it with an error asking the volunteer to see the guide. Devices ' +
+      'with no battery reading count as too low, so check how many those are before turning it on.',
   },
   'streamlined-ward-lookup': {
     label: 'Streamlined Ward Lookup',

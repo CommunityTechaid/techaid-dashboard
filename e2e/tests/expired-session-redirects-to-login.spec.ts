@@ -168,7 +168,7 @@ test.describe('expired staff session still re-prompts for login @mocked', () => 
   // CI-minted token in e2e/.auth/user.json must not leak in and supply a *valid* token.
   test.use({ storageState: { cookies: [], origins: [] } });
 
-  test('a logged-in user whose token cannot be renewed is sent to Auth0', async ({ page }) => {
+  test('a logged-in user whose token cannot be renewed is sent to Auth0 @smoke', async ({ page }) => {
     test.setTimeout(90_000);
 
     let authorizeHits = 0;
@@ -266,7 +266,7 @@ test.describe('expired staff session still re-prompts for login @mocked', () => 
     });
   }
 
-  test('an HTTP 401 from the API on a staff page is sent to Auth0', async ({ page }) => {
+  test('an HTTP 401 from the API on a staff page is sent to Auth0 @smoke', async ({ page }) => {
     test.setTimeout(90_000);
 
     let authorizeHits = 0;
@@ -340,7 +340,7 @@ test.describe('a stale staff session never sends a public-page visitor to login 
   }
 
   // Red before the fix: the error link redirected on any 401 with no staff-area check.
-  test('an HTTP 401 on the public request form never redirects', async ({ page }) => {
+  test('an HTTP 401 on the public request form never redirects @smoke', async ({ page }) => {
     test.setTimeout(90_000);
 
     let auth0Hits = 0;

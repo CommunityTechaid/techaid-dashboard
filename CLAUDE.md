@@ -169,6 +169,22 @@ E2E_BEARER_TOKEN=<token> node e2e/save-token.mjs
 Tokens last 24h (measured from the JWT: `exp - iat` is exactly 86400). The `@mocked` subset (`npm run e2e:fast`) needs **no** token — it stubs all
 GraphQL and mints a fake JWT (this is what CI runs). Never commit anything under `e2e/.auth/`.
 
+### Where each test tier runs (PR → UAT → prod)
+
+The PR gate is kept short so fixes reach UAT fast; UAT is where the thorough run happens.
+
+| Stage | Workflow / job | What runs |
+|---|---|---|
+| PR → `dev` | `ci.yml`: `lint`, `build`, `e2e-smoke`, `dependency-review` | eslint, production build, the `@smoke` subset (`npm run e2e:smoke`, 20 `@mocked` tests, ~30 s), dependency review (fails on high-severity advisories) |
+| PR, on demand | `ci.yml` dispatched with `full_e2e: true` | the whole `@mocked` suite, sharded — for big refactors before merge |
+| merge → UAT | `deploy-dev.yml`: `deploy`, then `uat-verify` (3 shards) + `uat-verify-report` | deploys, then runs the whole `@mocked` suite against the **deployed** UAT site (real CSP), merges the shards into one report, sets commit status `uat-verify` on the deployed sha, and opens/updates/closes the `UAT verification failing` issue |
+| UAT → prod | `deploy-prod.yml` | refuses unless dev HEAD has `uat-verify` = success (emergency input `skip_uat_verify`) |
+
+A red `uat-verify` does not roll UAT back; it flags the build and blocks prod. A newer deploy
+cancels the older verification, so the result always describes what UAT is serving now.
+Live-UAT specs (non-`@mocked`) still run locally with a hand-copied token; they are not in CI.
+When adding a spec, tag it `@smoke` only if it is fast and guards something fundamental.
+
 ## Issue Triage Workflow
 
 When asked to triage open GitHub issues (manually or via a scheduled task), follow this loop for

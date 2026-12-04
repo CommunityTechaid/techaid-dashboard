@@ -45,7 +45,7 @@ test.describe('anonymous public request form stays public @mocked', () => {
   // Clean context: no Auth0 cache, no cookies — a genuine first-time anonymous visitor.
   test.use({ storageState: { cookies: [], origins: [] } });
 
-  test('anonymous load fires adminConfig and never navigates to Auth0', async ({ page }) => {
+  test('anonymous load fires adminConfig and never navigates to Auth0 @smoke', async ({ page }) => {
     test.setTimeout(90_000);
 
     // Count every request that reaches the tenant. loginWithRedirect() would navigate the top

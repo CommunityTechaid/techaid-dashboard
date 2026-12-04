@@ -2,6 +2,13 @@ name: Deploy to Production SWA
 
 on:
   workflow_dispatch:
+    inputs:
+      skip_uat_verify:
+        description: >-
+          Deploy even though the dev commit has not passed UAT verification. Emergencies only:
+          say why in the run's summary or the release notes.
+        type: boolean
+        default: false
 
 jobs:
   deploy:
@@ -9,6 +16,7 @@ jobs:
     permissions:
       contents: write   # needed to push the deploy tag
       issues: write     # needed to apply status labels
+      statuses: read    # needed to read the uat-verify commit status
 
     steps:
       - name: Enforce dev-based deploys
@@ -27,6 +35,29 @@ jobs:
         with:
           ref: dev
           fetch-depth: 0
+
+      - name: Require a green UAT verification for this commit
+        # The full @mocked e2e suite no longer runs on PRs. It runs against the deployed UAT site
+        # after every dev deploy (deploy-dev.yml, job uat-verify), which sets the commit status
+        # `uat-verify` on the deployed sha. This is where that result becomes a gate: production
+        # only gets a commit that passed it. A newer dev commit cancels the older one's
+        # verification, so if this fails as "pending" or missing, wait for the run on the
+        # current dev HEAD to finish (or re-run deploy-dev) and dispatch again.
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SKIP: ${{ inputs.skip_uat_verify }}
+        run: |
+          SHA=$(git rev-parse HEAD)
+          STATE=$(gh api "repos/${GITHUB_REPOSITORY}/commits/${SHA}/status"             --jq '[.statuses[] | select(.context == "uat-verify")][0].state // "missing"')
+          echo "uat-verify for ${SHA}: ${STATE}"
+          if [ "$STATE" = "success" ]; then exit 0; fi
+          if [ "$SKIP" = "true" ]; then
+            echo "::warning::Deploying ${SHA} with uat-verify '${STATE}' because skip_uat_verify was set."
+            echo "### ⚠️ UAT verification skipped: \`${STATE}\` for ${SHA}" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          echo "::error::dev HEAD ${SHA} has uat-verify '${STATE}', not 'success'. See the Deploy to Dev SWA run for this commit; fix or re-run it, then dispatch again. (Emergency override: skip_uat_verify.)"
+          exit 1
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
