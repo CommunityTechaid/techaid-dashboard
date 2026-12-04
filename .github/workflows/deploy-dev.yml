@@ -213,10 +213,12 @@ jobs:
         with:
           ref: ${{ needs.deploy.outputs.deployed_sha }}
 
+      # No npm cache: caches written by a run on the default branch are readable by every branch,
+      # so CodeQL (actions/cache-poisoning) flags caching after checking out a computed ref. The
+      # ref is always a dev commit, but npm ci is ~10 s, so the cache is not worth the exception.
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-          cache: 'npm'
 
       - name: Wait for UAT to serve the deployed commit
         # The SWA upload can return before the new bundle is live everywhere. version.ts stamps
