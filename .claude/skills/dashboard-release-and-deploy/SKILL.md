@@ -52,15 +52,13 @@ Four workflows in `.github/workflows/` (read in full 2026-07-19):
 
 | Trigger | Workflow | What it does |
 |---|---|---|
-| PR → `dev` | `ci.yml` | lint (`eslint --quiet`) + production build + `e2e-mocked` (@mocked Playwright, self-mints a fake JWT, no secrets). All three gate the PR; `e2e-mocked` also enforces a >40% skip-ratio ceiling |
-| push → `dev` | `deploy-dev.yml` | `npm install` → stamp `version.ts` → inject `env.js` (App Insights conn string) → `ng build --configuration uat` → deploy to UAT SWA → sync project board ("In UAT") → tag `deploy/dev/<date>-<sha7>` |
+| PR → `dev` | `ci.yml` | lint (`eslint --quiet`) + production build + `e2e-smoke` (the `@smoke` Playwright subset, self-mints a fake JWT, no secrets) + `dependency-review` (PRs only, fails on high severity). The full `@mocked` suite (`e2e-mocked`, sharded) runs only when `ci.yml` is dispatched with `full_e2e: true` |
+| push → `dev` | `deploy-dev.yml` | job `deploy`: `npm ci` → stamp `version.ts` → inject `env.js` (App Insights conn string) → `ng build --configuration uat` → deploy to UAT SWA → sync project board ("In UAT") → tag `deploy/dev/<date>-<sha7>`. Then `uat-verify` (3 shards: full `@mocked` suite against the deployed `app-testing` site, after waiting for the bundle to carry the deployed sha) and `uat-verify-report` (merged HTML report artifact, commit status `uat-verify` on the deployed sha, `UAT verification failing` issue + comments on the deploy's PRs when red, closes it when green). A newer deploy cancels an older verification |
 | push → `dev` | `release-please.yml` | maintains the single open release PR (§2) |
-| manual (Actions tab) | `deploy-prod.yml` | checkout `ref: dev` → `npm ci` → stamp `version.ts` → `ng build --configuration production` → deploy to prod SWA → tag `deploy/prod/<date>-<sha7>` → label linked issues "shipped" → fast-forward main (§1a) |
+| manual (Actions tab) | `deploy-prod.yml` | checkout `ref: dev` → **require commit status `uat-verify` = success on dev HEAD** (override: `skip_uat_verify` input, emergencies only) → `npm ci` → stamp `version.ts` → `ng build --configuration production` → deploy to prod SWA → tag `deploy/prod/<date>-<sha7>` → label linked issues "shipped" → fast-forward main (§1a) |
 
-`ci.yml` and `deploy-dev.yml` use `npm install`, not `npm ci` — a comment in `ci.yml` explains
-why: the Windows-maintained lockfile is missing platform-optional entries (`@emnapi/core`), so
-`npm ci` rejects it on Linux runners. `deploy-prod.yml` is the exception and uses `npm ci` —
-worth knowing if a prod deploy ever fails at install for a reason UAT didn't hit.
+All three workflows install with `npm ci` (an earlier note here said `ci.yml`/`deploy-dev.yml` used
+`npm install` for a lockfile problem; that is no longer true — checked 2026-12-04).
 
 **version.ts stamping** (identical logic in both deploy workflows, lines ~29–35 of each): the
 semver always comes from `package.json` (the *last released* version — unchanged between
