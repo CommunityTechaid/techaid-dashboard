@@ -600,12 +600,27 @@ async function distributionsQuickFilter(page: Page, wrapper: Locator) {
 
 // ── Tests ───────────────────────────────────────────────────────────────────────────────────
 
+/**
+ * Tables the post-deploy machine-to-machine run (@uat-m2m, deploy-dev.yml `uat-verify-m2m`) must
+ * NOT run. Its token carries the seven `read:*` authorities except `read:users` (the Auth0 tenant
+ * is shared with production, so users and roles are real staff data), so the users / roles tables
+ * and their tabs would only prove "Access Denied". Every other table is tagged.
+ */
+const NOT_M2M = new Set([
+  'roles (role-index)',
+  'users (user-index)',
+  'role users (role-users)',
+  'role permissions (role-permissions)',
+  'user roles (user-roles)',
+  'user permissions (user-permissions)',
+]);
+
 test.describe('list pages on live UAT (read-only)', () => {
   test.skip(tokenProblem !== null, tokenProblem ?? '');
   test.describe.configure({ mode: 'parallel' });
 
   for (const table of TABLES) {
-    test(table.name, async ({ page }) => {
+    test(NOT_M2M.has(table.name) ? table.name : `${table.name} @uat-m2m`, async ({ page }) => {
       test.setTimeout(420_000);
       await page.setViewportSize({ width: 1366, height: 900 });
       const guards = await installGuards(page);

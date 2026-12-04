@@ -5,7 +5,7 @@ import { test, expect } from '@playwright/test';
  * Covers kit-index (/dashboard/devices).
  */
 test.describe('Age column removed from device tables', () => {
-  test('devices list does not show Age column header', async ({ page }) => {
+  test('devices list does not show Age column header @uat-m2m', async ({ page }) => {
     await page.goto('/dashboard/devices');
     await expect(page).not.toHaveURL(/auth0\.com/);
 
