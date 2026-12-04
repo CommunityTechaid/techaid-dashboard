@@ -295,6 +295,8 @@ jobs:
   uat-verify-live:
     needs: deploy
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     concurrency:
       group: uat-verify-live
       cancel-in-progress: true
@@ -306,14 +308,25 @@ jobs:
       DEPLOYED_SHA: ${{ needs.deploy.outputs.deployed_sha }}
     steps:
       # Tests must match the build under test, not whatever dev is now.
+      # Same trusted-pin pattern and no npm cache as uat-verify (see there for why).
       - uses: actions/checkout@v4
         with:
-          ref: ${{ needs.deploy.outputs.deployed_sha }}
+          ref: dev
+          fetch-depth: 0
+
+      - name: Pin the checkout to the deployed commit (a dev commit, checked)
+        shell: bash
+        run: |
+          git fetch --no-tags origin dev
+          if ! git merge-base --is-ancestor "$DEPLOYED_SHA" origin/dev; then
+            echo "::error::Deployed sha $DEPLOYED_SHA is not on dev's history; refusing to run it."
+            exit 1
+          fi
+          git checkout --detach "$DEPLOYED_SHA"
 
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-          cache: 'npm'
 
       - name: Wait for UAT to serve the deployed commit
         # The SWA upload can return before the new bundle is live everywhere. version.ts stamps
