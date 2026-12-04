@@ -28,7 +28,7 @@ async function fulfillSimple(route: import('@playwright/test').Route, data: any)
 }
 
 test.describe('Save button clickable sweep @mocked', () => {
-  test('device-request-info: Save button is clickable, not [disabled]', async ({ page }) => {
+  test('device-request-info: Save button is clickable, not [disabled] @smoke', async ({ page }) => {
     test.setTimeout(60_000);
 
     await page.route('**/graphql', async route => {

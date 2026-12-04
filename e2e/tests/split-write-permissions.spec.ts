@@ -139,7 +139,7 @@ test.describe('split write permissions (#233) @mocked', () => {
   }
 
   // Maintainer decision: read:requests-only users must not trigger the server-denied referee `notes` field.
-  test('request page query never asks for referee notes (#288)', async ({ page }) => {
+  test('request page query never asks for referee notes (#288) @smoke', async ({ page }) => {
     test.setTimeout(60_000);
     const seen: string[] = [];
     await installMocks(page, seen);

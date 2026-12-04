@@ -256,7 +256,7 @@ test.describe('public delivery-booking flow @mocked', () => {
     await expect(page.locator('.day-row')).toHaveCount(0);
   });
 
-  test('an eligible reference advances to the day step', async ({ page }) => {
+  test('an eligible reference advances to the day step @smoke', async ({ page }) => {
     test.setTimeout(60_000);
     const outcome = { current: { kind: 'success' } as SubmitOutcome };
     const submits: unknown[] = [];
@@ -384,7 +384,7 @@ test.describe('public delivery-booking flow @mocked', () => {
     expect(submits, 'no booking must be submitted before Turnstile verifies').toHaveLength(0);
   });
 
-  test('submits with the Turnstile token once issued', async ({ page }) => {
+  test('submits with the Turnstile token once issued @smoke', async ({ page }) => {
     test.setTimeout(60_000);
     const outcome = { current: { kind: 'success' } as SubmitOutcome };
     const submits: any[] = [];
@@ -446,7 +446,7 @@ test.describe('public delivery-booking flow @mocked', () => {
     await expect(banner, 'the raw internal error must never be shown to the public').not.toContainText('NullPointerException');
   });
 
-  test('completes a booking without ever contacting Auth0', async ({ page }) => {
+  test('completes a booking without ever contacting Auth0 @smoke', async ({ page }) => {
     test.setTimeout(60_000);
     // booking-api.service.ts POSTs GraphQL via plain HttpClient specifically so this page
     // never touches the shared Apollo client, whose auth link calls getAccessTokenSilently()

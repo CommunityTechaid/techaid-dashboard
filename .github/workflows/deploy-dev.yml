@@ -6,21 +6,26 @@ on:
       - dev
   workflow_dispatch:
 
-# Merges close together start overlapping runs, and the slower upload would win: a run that
-# checked out an older dev could finish after a newer one and put the older build back on UAT.
-# One deploy at a time; GitHub keeps only the newest pending run, and because the checkout is
-# pinned to `dev` that run builds the newest commit. Not cancel-in-progress: an upload that has
-# started is left to finish rather than cut off half way.
-concurrency:
-  group: deploy-dev
-  cancel-in-progress: false
-
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    # Merges close together start overlapping runs, and the slower upload would win: a run that
+    # checked out an older dev could finish after a newer one and put the older build back on UAT.
+    # One deploy at a time; GitHub keeps only the newest pending run, and because the checkout is
+    # pinned to `dev` that run builds the newest commit. Not cancel-in-progress: an upload that has
+    # started is left to finish rather than cut off half way.
+    # Job-level, not workflow-level, so the uat-verify jobs below are NOT in this group: a running
+    # verification (minutes) must never hold up the next deploy.
+    concurrency:
+      group: deploy-dev
+      cancel-in-progress: false
     permissions:
       contents: write   # needed to push the deploy tag
       issues: write     # needed to apply status labels
+      statuses: write   # needed to set the uat-verify commit status to pending
+    outputs:
+      deployed_sha: ${{ steps.version.outputs.deployed_sha }}
+      prev_tag: ${{ steps.tag_deployment.outputs.prev_tag }}
 
     steps:
       - name: Checkout dev branch
@@ -33,6 +38,9 @@ jobs:
           # from the Actions UI would build and deploy main to UAT.
           # Deployments are always dev-based.
           ref: dev
+          # Full history + tags: the Tag deployment step reads the previous deploy/dev/*
+          # tag so the verify report can name the PRs in this deploy's range.
+          fetch-depth: 0
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -131,7 +139,14 @@ jobs:
             }
 
       - name: Tag deployment
+        id: tag_deployment
         run: |
+          # Capture the PREVIOUS deploy tag before creating this run's own, and expose it as a
+          # job output (see deploy-prod.yml): once the new tag exists it points at HEAD and sorts
+          # first, so the range prev..HEAD would silently collapse to zero commits.
+          PREV_TAG=$(git tag --list "deploy/dev/*" --sort=-creatordate | head -n 1)
+          echo "prev_tag=$PREV_TAG" >> "$GITHUB_OUTPUT"
+          echo "Previous dev deploy tag: ${PREV_TAG:-<none>}"
           # Same reason as the version.ts step: name the tag after the commit
           # that was checked out and deployed, not the ref that triggered the run.
           TAG="deploy/dev/$(date -u +%Y-%m-%d)-$(git rev-parse --short=7 HEAD)"
@@ -139,3 +154,369 @@ jobs:
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git tag "$TAG"
           git push origin "$TAG"
+
+      # Marks the deployed commit as "verification in flight" the moment the deploy is done, so
+      # the production deploy (which requires `uat-verify` = success on dev HEAD) cannot slip
+      # through the gap before the verify jobs start. It lives here, not in the report job,
+      # because the report job only runs at the very end. If the deploy itself fails no status is
+      # set at all, which the prod gate also treats as "not verified".
+      - name: Mark uat-verify pending
+        uses: actions/github-script@v7
+        env:
+          DEPLOYED_SHA: ${{ steps.version.outputs.deployed_sha }}
+        with:
+          script: |
+            await github.rest.repos.createCommitStatus({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              sha: process.env.DEPLOYED_SHA,
+              state: 'pending',
+              context: 'uat-verify',
+              description: 'Full @mocked suite running against deployed UAT',
+              target_url: `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`,
+            });
+
+  # Full @mocked Playwright suite against the DEPLOYED UAT site (the PR gate only runs a subset;
+  # see ci.yml). Runs the real CSP and the real built bundle, unlike the local dev server. A
+  # failure here never rolls UAT back and never turns the deploy job red: it flags the commit via
+  # the `uat-verify` status, which deploy-prod.yml requires to be `success`.
+  uat-verify:
+    needs: deploy
+    runs-on: ubuntu-latest
+    # Read-only: this job runs the repo's own code (npm ci, Playwright) and needs no write scope.
+    permissions:
+      contents: read
+    # Each shard has its own group: with one shared group the three matrix jobs would cancel each
+    # other. A newer deploy makes an older verification meaningless (its tests would hit the
+    # newer build), so the same shard of an older run is cancelled. The report job treats a
+    # cancelled verify as "superseded" (see there), so it neither reports a bogus failure for the
+    # old sha nor files an issue. Deploys are not in this group (see deploy job), so verification
+    # never blocks a deploy.
+    concurrency:
+      group: uat-verify-${{ matrix.shard }}
+      cancel-in-progress: true
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    # NOTE: this image pin and PLAYWRIGHT_IMAGE_VERSION must be bumped TOGETHER with the identical
+    # pin in ci.yml (e2e-mocked job) whenever @playwright/test is bumped; the first step enforces it.
+    container:
+      image: mcr.microsoft.com/playwright:v1.65.1-noble
+      options: --ipc=host
+    env:
+      PLAYWRIGHT_IMAGE_VERSION: '1.65.1'
+      DEPLOYED_SHA: ${{ needs.deploy.outputs.deployed_sha }}
+    steps:
+      # Tests must match the build under test, not whatever dev is now.
+      - uses: actions/checkout@v4
+        with:
+          ref: dev
+          fetch-depth: 0
+
+      - name: Pin the checkout to the deployed commit (a dev commit, checked)
+        # Checks out `dev` (above) and then moves to the deployed sha only after proving it is on
+        # dev's history. The sha is a job output, and CodeQL (actions/cache-poisoning) rightly treats
+        # checking out a computed ref in a default-branch workflow as running untrusted code; the
+        # ancestry check is what makes it trusted. The deploy job always builds dev, so this only
+        # fails if something is badly wrong.
+        shell: bash
+        run: |
+          git fetch --no-tags origin dev
+          if ! git merge-base --is-ancestor "$DEPLOYED_SHA" origin/dev; then
+            echo "::error::Deployed sha $DEPLOYED_SHA is not on dev's history; refusing to run it."
+            exit 1
+          fi
+          git checkout --detach "$DEPLOYED_SHA"
+
+      # No npm cache: caches written by a run on the default branch are readable by every branch,
+      # so CodeQL (actions/cache-poisoning) flags caching after checking out a computed ref. The
+      # ref is always a dev commit, but npm ci is ~10 s, so the cache is not worth the exception.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Wait for UAT to serve the deployed commit
+        # The SWA upload can return before the new bundle is live everywhere. version.ts stamps
+        # the 7-char commit into the main JS bundle (commit:`<sha>`), so poll until it appears.
+        shell: bash
+        run: |
+          SITE=https://app-testing.communitytechaid.org.uk
+          SHORT=${DEPLOYED_SHA:0:7}
+          for i in $(seq 1 18); do
+            MAIN=$(curl -fsS -H 'Cache-Control: no-cache' "$SITE/?cb=$RANDOM" | grep -oE 'main-[A-Za-z0-9]+\.js' | head -n 1 || true)
+            if [ -n "$MAIN" ] && curl -fsS "$SITE/$MAIN" | grep -qE "commit:.?$SHORT"; then
+              echo "UAT is serving $SHORT ($MAIN) after attempt $i"
+              exit 0
+            fi
+            echo "Attempt $i/18: UAT not yet serving $SHORT (main bundle: ${MAIN:-<not found>}); retrying in 10s"
+            sleep 10
+          done
+          echo "::error::UAT never served commit $SHORT within ~3 minutes (a newer deploy may have overtaken it, or the SWA upload did not propagate)."
+          exit 1
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Playwright image matches the locked @playwright/test
+        run: |
+          LOCKED=$(node -p "require('./node_modules/@playwright/test/package.json').version")
+          if [ "$LOCKED" != "$PLAYWRIGHT_IMAGE_VERSION" ]; then
+            echo "::error::@playwright/test is $LOCKED but the container is v$PLAYWRIGHT_IMAGE_VERSION. Bump the image tag and PLAYWRIGHT_IMAGE_VERSION in BOTH .github/workflows/ci.yml and .github/workflows/deploy-dev.yml."
+            exit 1
+          fi
+
+      - name: Mint fake token for the mocked subset
+        # Fake credentials, real format; every GraphQL call is page.route-stubbed so no real
+        # token is needed and nothing is written to the backend.
+        run: |
+          TOKEN=$(node e2e/mint-fake-token.mjs)
+          E2E_BEARER_TOKEN="$TOKEN" node e2e/save-token.mjs
+
+      - name: Run mocked e2e against deployed UAT
+        run: npx playwright test --config playwright.config.uat.ts --grep @mocked --shard=${{ matrix.shard }}/${{ strategy.job-total }} --reporter=blob
+
+      - name: Upload blob report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: blob-report-${{ matrix.shard }}
+          path: blob-report/
+          retention-days: 7
+          if-no-files-found: ignore
+
+  # Merges the shard blobs into one report and publishes the verdict. Runs whenever the deploy
+  # succeeded, even if verification failed (that is its job). A CANCELLED verify means a newer
+  # deploy superseded it (or someone cancelled it): then only this sha's status is set to
+  # `error` so it is not left `pending` forever, with no issue or PR comments.
+  uat-verify-report:
+    needs: [deploy, uat-verify]
+    if: always() && needs.deploy.result == 'success'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      statuses: write
+      issues: write
+      pull-requests: write
+    env:
+      DEPLOYED_SHA: ${{ needs.deploy.outputs.deployed_sha }}
+      PREV_TAG: ${{ needs.deploy.outputs.prev_tag }}
+      VERIFY_RESULT: ${{ needs.uat-verify.result }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: dev
+          fetch-depth: 0
+
+      - name: Pin the checkout to the deployed commit (a dev commit, checked)
+        # Checks out `dev` (above) and then moves to the deployed sha only after proving it is on
+        # dev's history. The sha is a job output, and CodeQL (actions/cache-poisoning) rightly treats
+        # checking out a computed ref in a default-branch workflow as running untrusted code; the
+        # ancestry check is what makes it trusted. The deploy job always builds dev, so this only
+        # fails if something is badly wrong.
+        shell: bash
+        run: |
+          git fetch --no-tags origin dev
+          if ! git merge-base --is-ancestor "$DEPLOYED_SHA" origin/dev; then
+            echo "::error::Deployed sha $DEPLOYED_SHA is not on dev's history; refusing to run it."
+            exit 1
+          fi
+          git checkout --detach "$DEPLOYED_SHA"
+
+      # No npm cache here: this job holds write scopes, and a cache restored or saved by a job
+      # with write scopes is a cache-poisoning path (CodeQL actions/cache-poisoning).
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Install dependencies
+        if: env.VERIFY_RESULT != 'cancelled'
+        run: npm ci
+
+      # Both continue-on-error: if every verify shard died before producing a blob (e.g. the
+      # wait-for-site timeout) there is nothing to download or merge; the verdict step then sees
+      # no report and records a failure instead of this job dying with the status left pending.
+      - name: Download blob reports
+        if: env.VERIFY_RESULT != 'cancelled'
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          pattern: blob-report-*
+          path: all-blob-reports
+          merge-multiple: true
+
+      - name: Merge reports
+        if: env.VERIFY_RESULT != 'cancelled'
+        continue-on-error: true
+        env:
+          PLAYWRIGHT_JSON_OUTPUT_NAME: test-results/results.json
+        run: npx playwright merge-reports --reporter html,json ./all-blob-reports
+
+      # continue-on-error so a breached skip ceiling cannot stop the job before the verdict step
+      # (that would leave the status pending and file no issue); the verdict reads its outcome.
+      - name: Skip hygiene summary
+        id: skips
+        if: env.VERIFY_RESULT != 'cancelled'
+        continue-on-error: true
+        run: node e2e/check-skips.mjs test-results/results.json
+
+      - name: Upload merged HTML report
+        if: env.VERIFY_RESULT != 'cancelled'
+        uses: actions/upload-artifact@v4
+        with:
+          name: uat-verify-html-report
+          path: playwright-report/
+          retention-days: 14
+          if-no-files-found: ignore
+
+      - name: Publish verdict (status, issue, PR comments)
+        # always(): whatever happened above, the sha must not be left `pending`.
+        if: always()
+        uses: actions/github-script@v7
+        env:
+          SKIPS_OUTCOME: ${{ steps.skips.outcome }}
+        with:
+          script: |
+            const fs = require('fs');
+            const { execFileSync } = require('child_process');
+            const { owner, repo } = context.repo;
+            const sha = process.env.DEPLOYED_SHA;
+            const prevTag = process.env.PREV_TAG;
+            const verifyResult = process.env.VERIFY_RESULT;
+            const runUrl = `${context.serverUrl}/${owner}/${repo}/actions/runs/${context.runId}`;
+            const setStatus = (state, description) => github.rest.repos.createCommitStatus({
+              owner, repo, sha, state, context: 'uat-verify',
+              description: description.slice(0, 140), target_url: runUrl,
+            });
+
+            if (verifyResult === 'cancelled') {
+              await setStatus('error', 'Verification cancelled or superseded by a newer deploy');
+              core.notice('uat-verify cancelled/superseded; status set to error, no issue or comments.');
+              return;
+            }
+
+            // Tally the merged report. A missing report means verification died before producing
+            // one (wait-for-site timeout, container failure): that is a failure, not a pass.
+            let passed = 0, flaky = 0, skipped = 0, total = 0;
+            const failedTitles = [];
+            let haveReport = false;
+            try {
+              const report = JSON.parse(fs.readFileSync('test-results/results.json', 'utf8'));
+              haveReport = true;
+              const walk = (suite, trail) => {
+                const here = suite.title ? [...trail, suite.title] : trail;
+                for (const child of suite.suites ?? []) walk(child, here);
+                for (const spec of suite.specs ?? []) {
+                  for (const t of spec.tests ?? []) {
+                    total++;
+                    if (t.status === 'expected') passed++;
+                    else if (t.status === 'flaky') flaky++;
+                    else if (t.status === 'skipped') skipped++;
+                    else failedTitles.push(`${spec.file}: ${[...here.slice(1), spec.title].join(' > ')}`);
+                  }
+                }
+              };
+              for (const s of report.suites ?? []) walk(s, []);
+            } catch (e) {
+              core.warning(`Could not read merged report: ${e.message}`);
+            }
+
+            const failed = failedTitles.length;
+            const skipsOk = process.env.SKIPS_OUTCOME === 'success';
+            const ok = verifyResult === 'success' && haveReport && failed === 0 && skipsOk;
+            const description = ok
+              ? `${passed + flaky} passed${flaky ? ` (${flaky} flaky)` : ''}${skipped ? `, ${skipped} skipped` : ''}`
+              : haveReport && failed
+                ? `${failed} failed of ${total}`
+                : haveReport && !skipsOk
+                  ? `${skipped} of ${total} skipped: over the skip ceiling`
+                  : 'Verification did not complete (no report)';
+
+            const summary = [
+              `## UAT verification: ${ok ? 'PASSED' : 'FAILED'}`,
+              `Commit \`${sha.slice(0, 7)}\` - ${description}`,
+              ...(failed ? ['', '### Failed tests', ...failedTitles.slice(0, 50).map(t => `- ${t}`)] : []),
+            ].join('\n');
+            await core.summary.addRaw(summary, true).write();
+
+            await setStatus(ok ? 'success' : 'failure', description);
+
+            const label = 'uat-verify';
+            const title = 'UAT verification failing';
+            const { data: open } = await github.rest.issues.listForRepo({
+              owner, repo, state: 'open', labels: label, per_page: 20,
+            });
+            const tracking = open.find(i => i.title === title && !i.pull_request);
+
+            if (ok) {
+              if (tracking) {
+                await github.rest.issues.createComment({
+                  owner, repo, issue_number: tracking.number,
+                  body: `Green again at ${sha} (${description}). Run: ${runUrl}`,
+                });
+                await github.rest.issues.update({
+                  owner, repo, issue_number: tracking.number, state: 'closed', state_reason: 'completed',
+                });
+              }
+              return;
+            }
+
+            // Failure: PRs merged to dev in the deploy range (prev deploy tag .. deployed sha).
+            let shas = [sha];
+            try {
+              if (prevTag) {
+                const out = execFileSync('git', ['rev-list', '--max-count=100', `${prevTag}..${sha}`], { encoding: 'utf8' });
+                shas = out.split('\n').map(s => s.trim()).filter(Boolean);
+              }
+            } catch (e) {
+              core.warning(`rev-list failed (${e.message}); falling back to the deployed commit only`);
+            }
+            const seen = new Map();
+            for (const c of shas) {
+              try {
+                const { data } = await github.rest.repos.listPullRequestsAssociatedWithCommit({
+                  owner, repo, commit_sha: c,
+                });
+                for (const pr of data) {
+                  if (pr.merged_at && pr.base.ref === 'dev') seen.set(pr.number, pr);
+                }
+              } catch (e) {
+                core.warning(`PR lookup failed for ${c}: ${e.message}`);
+              }
+            }
+            const prs = [...seen.values()];
+
+            try {
+              await github.rest.issues.getLabel({ owner, repo, name: label });
+            } catch {
+              await github.rest.issues.createLabel({
+                owner, repo, name: label, color: 'b60205',
+                description: 'Full @mocked suite failing against deployed UAT',
+              });
+            }
+            const body = [
+              `Deployed commit: \`${sha}\``,
+              `Run: ${runUrl}`,
+              `Result: ${description}`,
+              '',
+              '**Failed tests**',
+              ...(failed ? failedTitles.slice(0, 50).map(t => `- ${t}`) : ['- (none recorded; verification did not complete - see the run)']),
+              '',
+              `**PRs in this deploy range** (${prevTag || 'no previous tag'}..${sha.slice(0, 7)})`,
+              ...(prs.length ? prs.map(p => `- #${p.number} ${p.title}`) : ['- (none found)']),
+            ].join('\n');
+            if (tracking) {
+              await github.rest.issues.createComment({ owner, repo, issue_number: tracking.number, body });
+            } else {
+              await github.rest.issues.create({ owner, repo, title, body, labels: [label] });
+            }
+
+            // One short note on each PR in the range. When the tracking issue was already open, the
+            // failure predates these PRs, so say so rather than imply they caused it.
+            const already = tracking ? ` UAT verification was already failing before this deploy (#${tracking.number}).` : '';
+            for (const pr of prs) {
+              await github.rest.issues.createComment({
+                owner, repo, issue_number: pr.number,
+                body: `UAT verification failed after this PR's deploy (commit ${sha.slice(0, 7)}): ${description}.${already} Details: ${runUrl}`,
+              });
+            }

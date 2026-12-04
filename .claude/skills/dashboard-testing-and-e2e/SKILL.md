@@ -48,8 +48,12 @@ empty users table. Only a pinning spec makes these failure classes loud on the n
 
 Every GraphQL call is stubbed via `page.route('**/graphql', ...)`; a fake JWT is minted (or read from
 `e2e/.auth/user.json`) so the Auth0 SDK and `AuthGuard` are satisfied without a real login or a real
-token. **Needs no bearer token, no UAT network access.** This is what CI runs
-(`.github/workflows/ci.yml`, job `e2e-mocked`): it mints a synthetic-but-well-formed JWT with `e2e/mint-fake-token.mjs` (staff permission set, §9;
+token. **Needs no bearer token, no UAT network access.** The whole subset runs after every dev deploy
+against the deployed UAT site (`deploy-dev.yml`, jobs `uat-verify` + `uat-verify-report`, using
+`playwright.config.uat.ts`), and its result — commit status `uat-verify` — gates the prod deploy. On PRs
+only the `@smoke` subset runs (`ci.yml` job `e2e-smoke`, `npm run e2e:smoke`); the full sharded
+`e2e-mocked` job runs on a PR only when `ci.yml` is dispatched with `full_e2e: true`. Both CI paths
+mint a synthetic-but-well-formed JWT with `e2e/mint-fake-token.mjs` (staff permission set, §9;
 see the workflow step "Mint fake token for the mocked subset" — `auth0-spa-js` never re-verifies the
 signature of a *cached* token, only its structure and expiry), saves it via `save-token.mjs`, then runs
 `npm run e2e:fast` (`playwright test --grep @mocked`). Specs opt in by tagging their `test.describe`
@@ -248,8 +252,9 @@ individually when copying a pattern).
 ## 6. Acceptance ladder
 
 1. **Green `ng build --configuration production`** — the primary structural signal (§1).
-2. **Green `npm run e2e:fast`** (the `@mocked` subset) — what CI's `e2e-mocked` job runs on every PR
-   into `dev`; needs no secrets (verify: `.github/workflows/ci.yml` mints its own fake token inline).
+2. **Green `npm run e2e:smoke`** on the PR (CI job `e2e-smoke`), and green `npm run e2e:affected` /
+   `e2e:fast` locally for anything non-trivial; the whole `@mocked` suite then runs against deployed
+   UAT after merge (`uat-verify`). Needs no secrets (CI mints its own fake token inline).
 3. **Green skip-hygiene check** (`node e2e/check-skips.mjs`) — CI runs this even on failure; a >40%
    skipped suite is itself a failure.
 4. **Relevant live-UAT specs green against `api-testing`** — run locally pre-merge with a fresh token;
@@ -260,8 +265,9 @@ individually when copying a pattern).
 6. **Release** → `dashboard-release-and-deploy` (release-please PR merge, `Deploy to Production SWA`,
    post-deploy `csp-probe.mjs`).
 
-CI gates on steps 1–3 only (`lint`, `build`, `e2e-mocked` jobs in `.github/workflows/ci.yml`); steps 4–6
-are human/manual per the workflows described in `CLAUDE.md`.
+The PR gate is `lint`, `build`, `e2e-smoke` and `dependency-review` (`.github/workflows/ci.yml`); the
+full `@mocked` suite is the post-deploy `uat-verify` run, and its commit status gates `deploy-prod.yml`.
+Steps 4–6 are human/manual per the workflows described in `CLAUDE.md`.
 
 ---
 

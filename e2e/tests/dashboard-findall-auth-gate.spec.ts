@@ -120,7 +120,7 @@ test.describe('dashboard findAll waits for a token @mocked', () => {
     });
   });
 
-  test('landing page issues exactly one findAll once authenticated', async ({ page }) => {
+  test('landing page issues exactly one findAll once authenticated @smoke', async ({ page }) => {
     await loginWith(page, ['read:kits', 'read:donors']);
 
     const operations = await trackGraphQL(page);

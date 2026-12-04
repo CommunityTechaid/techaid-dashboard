@@ -127,7 +127,7 @@ test.describe('kit-info Save required-field feedback @mocked', () => {
     expect(captured.length, 'updateKit must NOT fire when the form is invalid').toBe(0);
   });
 
-  test('Save on valid form: still fires updateKit', async ({ page }) => {
+  test('Save on valid form: still fires updateKit @smoke', async ({ page }) => {
     test.setTimeout(60_000);
     const captured: { body: any }[] = [];
     await installGraphqlMocks(page, SUBSTATUS_WITH_NETWORK, captured);

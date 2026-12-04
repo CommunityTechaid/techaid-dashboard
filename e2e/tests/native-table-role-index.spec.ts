@@ -64,7 +64,7 @@ test.describe('native table shell on role-index @mocked', () => {
     });
   });
 
-  test('first load: default order, info line, length menu, DataTables-compatible markup', async ({ page }) => {
+  test('first load: default order, info line, length menu, DataTables-compatible markup @smoke', async ({ page }) => {
     const seen = await installMocks(page);
     await page.goto('/dashboard/roles');
     await expect(page.locator('#role-index tbody tr')).toHaveCount(10);
@@ -83,7 +83,7 @@ test.describe('native table shell on role-index @mocked', () => {
     await expect(page.locator(`${W} .dt-paging li.dt-paging-button.active`)).toHaveText('1');
   });
 
-  test('paging: next, last, previous, first and the info line follow', async ({ page }) => {
+  test('paging: next, last, previous, first and the info line follow @smoke', async ({ page }) => {
     const seen = await installMocks(page);
     await page.goto('/dashboard/roles');
     await expect(page.locator('#role-index tbody tr')).toHaveCount(10);
@@ -219,7 +219,7 @@ test.describe('native table shell on role-index @mocked', () => {
     await expect(row).not.toHaveClass(/selected/);
   });
 
-  test('a failed request empties the table and warns instead of leaving stale rows', async ({ page }) => {
+  test('a failed request empties the table and warns instead of leaving stale rows @smoke', async ({ page }) => {
     await installMocks(page, { fail: true });
     await page.goto('/dashboard/roles');
     await expect(page.locator('.toast-warning')).toContainText('GraphQL Error');

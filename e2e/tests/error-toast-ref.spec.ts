@@ -76,7 +76,7 @@ async function saveAndFail(page: Page, failure: Failure) {
 }
 
 test.describe('error toasts show friendly text and the error ref @mocked', () => {
-  test('an unexpected server error shows friendly text and the ref, not the server text', async ({ page }) => {
+  test('an unexpected server error shows friendly text and the ref, not the server text @smoke', async ({ page }) => {
     test.setTimeout(60_000);
     const raw = `could not execute statement; SQL [n/a]; constraint [posts_slug_key]; Key (author)=(${SENTINEL}) `
       + 'already exists <img src="x" id="injected-381">';
@@ -91,7 +91,7 @@ test.describe('error toasts show friendly text and the error ref @mocked', () =>
     await expect(page.locator('#injected-381')).toHaveCount(0);
   });
 
-  test('a validation error is shown as a friendly field message with the ref', async ({ page }) => {
+  test('a validation error is shown as a friendly field message with the ref @smoke', async ({ page }) => {
     test.setTimeout(60_000);
     const { message, ref } = await saveAndFail(page, {
       status: 200,
