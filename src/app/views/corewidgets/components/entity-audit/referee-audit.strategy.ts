@@ -50,17 +50,19 @@ const organisation = (id: number | null, s: RefereeSnapshot) =>
 /** History tab on the referee page (#234). */
 export const REFEREE_AUDIT: AuditStrategy<RefereeSnapshot> = {
   title: 'Referee history',
-  intro: 'Every saved change to this referee, newest first.',
+  intro: 'Every saved change to this referee, newest first. Personal details show only that they changed.',
   noun: 'Referee',
   testIdPrefix: 'referee-history',
   permissions: ['app:admin', 'admin:referees'],
   query: QUERY_REFEREE_AUDITS,
   revisions: data => data?.referringOrganisationContactAudits,
   fields: [
-    { key: 'fullName', label: 'Name', show: text },
-    { key: 'email', label: 'Email', show: text },
-    { key: 'phoneNumber', label: 'Phone', show: text },
-    { key: 'address', label: 'Address', show: text },
+    // A referee is a person: their personal details say only THAT they changed (agreed with Tony,
+    // 4 Dec, as a temporary protection until the team settles how GDPR fields are marked).
+    { key: 'fullName', label: 'Name', show: text, personal: true },
+    { key: 'email', label: 'Email', show: text, personal: true },
+    { key: 'phoneNumber', label: 'Phone', show: text, personal: true },
+    { key: 'address', label: 'Address', show: text, personal: true },
     { key: 'referringOrganisationId', label: 'Organisation', show: organisation },
     { key: 'archived', label: 'Archived', show: v => (v ? 'yes' : 'no') },
   ],
