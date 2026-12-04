@@ -191,6 +191,12 @@ jobs:
   uat-verify:
     needs: deploy
     runs-on: ubuntu-latest
+    # The `uat` environment (deployment branch policy: dev only) holds UAT_EDGE_KEY, the value of
+    # the x-cta-ci-key header that Cloudflare WAF custom rule 2 accepts in place of an allow-listed
+    # IP, for app-testing and api-testing only. GitHub's runner IPs stay blocked without it. It is
+    # passed only to the steps that call UAT (not to npm ci), and Playwright sends it from
+    # playwright.config.uat.ts. Rotate by changing the secret and the rule together.
+    environment: uat
     # Read-only: this job runs the repo's own code (npm ci, Playwright) and needs no write scope.
     permissions:
       contents: read
@@ -250,13 +256,18 @@ jobs:
       - name: Wait for UAT to serve the deployed commit
         # The SWA upload can return before the new bundle is live everywhere. version.ts stamps
         # the 7-char commit into the main JS bundle (commit:`<sha>`), so poll until it appears.
+        # UAT_EDGE_KEY: see the comment on this job's `environment`.
         shell: bash
+        env:
+          UAT_EDGE_KEY: ${{ secrets.UAT_EDGE_KEY }}
         run: |
           SITE=https://app-testing.communitytechaid.org.uk
           SHORT=${DEPLOYED_SHA:0:7}
+          EDGE=()
+          if [ -n "$UAT_EDGE_KEY" ]; then EDGE=(-H "x-cta-ci-key: $UAT_EDGE_KEY"); else echo "::warning::UAT_EDGE_KEY is not set; Cloudflare will refuse GitHub's runners (403)."; fi
           for i in $(seq 1 18); do
-            MAIN=$(curl -fsS -H 'Cache-Control: no-cache' "$SITE/?cb=$RANDOM" | grep -oE 'main-[A-Za-z0-9]+\.js' | head -n 1 || true)
-            if [ -n "$MAIN" ] && curl -fsS "$SITE/$MAIN" | grep -qE "commit:.?$SHORT"; then
+            MAIN=$(curl -fsS "${EDGE[@]}" -H 'Cache-Control: no-cache' "$SITE/?cb=$RANDOM" | grep -oE 'main-[A-Za-z0-9]+\.js' | head -n 1 || true)
+            if [ -n "$MAIN" ] && curl -fsS "${EDGE[@]}" "$SITE/$MAIN" | grep -qE "commit:.?$SHORT"; then
               echo "UAT is serving $SHORT ($MAIN) after attempt $i"
               exit 0
             fi
@@ -285,6 +296,8 @@ jobs:
           E2E_BEARER_TOKEN="$TOKEN" node e2e/save-token.mjs
 
       - name: Run mocked e2e against deployed UAT
+        env:
+          UAT_EDGE_KEY: ${{ secrets.UAT_EDGE_KEY }}
         run: npx playwright test --config playwright.config.uat.ts --grep @mocked --shard=${{ matrix.shard }}/${{ strategy.job-total }} --reporter=blob
 
       - name: Upload blob report
@@ -306,6 +319,12 @@ jobs:
   uat-verify-live:
     needs: deploy
     runs-on: ubuntu-latest
+    # The `uat` environment (deployment branch policy: dev only) holds UAT_EDGE_KEY, the value of
+    # the x-cta-ci-key header that Cloudflare WAF custom rule 2 accepts in place of an allow-listed
+    # IP, for app-testing and api-testing only. GitHub's runner IPs stay blocked without it. It is
+    # passed only to the steps that call UAT (not to npm ci), and Playwright sends it from
+    # playwright.config.uat.ts. Rotate by changing the secret and the rule together.
+    environment: uat
     permissions:
       contents: read
     concurrency:
@@ -345,13 +364,18 @@ jobs:
       - name: Wait for UAT to serve the deployed commit
         # The SWA upload can return before the new bundle is live everywhere. version.ts stamps
         # the 7-char commit into the main JS bundle (commit:`<sha>`), so poll until it appears.
+        # UAT_EDGE_KEY: see the comment on this job's `environment`.
         shell: bash
+        env:
+          UAT_EDGE_KEY: ${{ secrets.UAT_EDGE_KEY }}
         run: |
           SITE=https://app-testing.communitytechaid.org.uk
           SHORT=${DEPLOYED_SHA:0:7}
+          EDGE=()
+          if [ -n "$UAT_EDGE_KEY" ]; then EDGE=(-H "x-cta-ci-key: $UAT_EDGE_KEY"); else echo "::warning::UAT_EDGE_KEY is not set; Cloudflare will refuse GitHub's runners (403)."; fi
           for i in $(seq 1 18); do
-            MAIN=$(curl -fsS -H 'Cache-Control: no-cache' "$SITE/?cb=$RANDOM" | grep -oE 'main-[A-Za-z0-9]+\.js' | head -n 1 || true)
-            if [ -n "$MAIN" ] && curl -fsS "$SITE/$MAIN" | grep -qE "commit:.?$SHORT"; then
+            MAIN=$(curl -fsS "${EDGE[@]}" -H 'Cache-Control: no-cache' "$SITE/?cb=$RANDOM" | grep -oE 'main-[A-Za-z0-9]+\.js' | head -n 1 || true)
+            if [ -n "$MAIN" ] && curl -fsS "${EDGE[@]}" "$SITE/$MAIN" | grep -qE "commit:.?$SHORT"; then
               echo "UAT is serving $SHORT ($MAIN) after attempt $i"
               exit 0
             fi
@@ -373,6 +397,8 @@ jobs:
           fi
 
       - name: Run anonymous live checks against deployed UAT
+        env:
+          UAT_EDGE_KEY: ${{ secrets.UAT_EDGE_KEY }}
         run: npx playwright test --config playwright.config.uat.ts --grep @uat-anon --reporter=blob
 
       - name: Upload blob report
