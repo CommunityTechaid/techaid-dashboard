@@ -1,8 +1,1 @@
-[
-  {
-    "file": "src/app/views/corewidgets/components/org-request/org-request.ts",
-    "operation": "findOrganisationContact",
-    "message": "Variable \"$borough\" is never used in operation \"findOrganisationContact\".",
-    "reason": "The LEGACY variants (FIND_ORGANISATION_CONTACT_LEGACY and _MEMBERSHIP_LEGACY, sent to a server without requestLimitStatus) still declare $borough but no longer select requestLimitStatus(borough: $borough), so it is unused. A spec-compliant server (graphql-java's NoUnusedVariables) would reject that document, so the fallback may not work as intended. Latent and only reachable against an old server; found when graphql:check was introduced, deliberately not fixed in that PR. Remove this entry when the legacy documents drop the variable."
-  }
-]
+[]
