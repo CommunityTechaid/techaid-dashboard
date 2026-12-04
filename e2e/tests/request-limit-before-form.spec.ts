@@ -79,6 +79,13 @@ async function installMocks(page: Page, mode: LookupMode): Promise<Captured> {
     if (raw.includes('findOrganisationContact')) {
       captured.lookupVariables.push(JSON.parse(raw).variables);
       const hasField = raw.includes('requestLimitStatus');
+      // A real (graphql-java) server rejects a document that declares a variable it never uses
+      // (NoUnusedVariables), so the fallback sent to an old server must not declare $borough.
+      if (mode === 'old-server' && !hasField && /\$borough\b/.test(JSON.parse(raw).query)) {
+        return json({
+          errors: [{ message: "Validation error (UnusedVariable) : Unused variable 'borough'" }],
+        });
+      }
       if (mode === 'old-server' && hasField) {
         return json({
           errors: [
@@ -159,12 +166,15 @@ test.describe('request cap shown before the request form @mocked', () => {
 
   test('an old server without the field falls through to the normal flow', async ({ page }) => {
     test.setTimeout(90_000);
-    await installMocks(page, 'old-server');
+    const captured = await installMocks(page, 'old-server');
 
     await runLookup(page);
 
     await expect(page.getByText('Please select the item your client needs.')).toBeVisible({ timeout: 15_000 });
     await expect(page.getByText('Oops!')).toHaveCount(0);
+    // The fallback lookup carries no borough: its document does not declare the variable.
+    expect(captured.lookupVariables).toHaveLength(2);
+    expect(captured.lookupVariables[1]).not.toHaveProperty('borough');
   });
 
   test('a null requestLimitStatus falls through to the normal flow', async ({ page }) => {

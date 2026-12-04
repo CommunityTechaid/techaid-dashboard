@@ -158,9 +158,13 @@ const AUTOCOMPLETE_REFERRING_ORGANISATION = gql`
   }
 `;
 
-// techaid-server#336: the verdict (and the limit) only, never the open count. `limitStatus` is
-// empty for the legacy query, which is what an older server that lacks the field is sent.
-const findOrganisationContact = (membership: string, limitStatus: string) => gql`
+// techaid-server#336: the verdict (and the limit) only, never the open count. The legacy query is
+// what an older server that lacks requestLimitStatus is sent. It is a separate document, not the
+// same one with the field blanked out, because it must not declare $borough either: an unused
+// variable makes the whole document invalid (graphql-java NoUnusedVariables), which would defeat
+// the fallback. (graphql:check expands each interpolation independently, so a shared template
+// with a conditional declaration cannot be validated.)
+const findOrganisationContact = (membership: string) => gql`
   query findOrganisationContact($email: String, $refOrgId: Long, $borough: String) {
     referringOrganisationContactsPublic( where: {
       email: { _ilike: $email }
@@ -170,7 +174,21 @@ const findOrganisationContact = (membership: string, limitStatus: string) => gql
       id
       fullName
       ${membership}
-      ${limitStatus}
+      requestLimitStatus(borough: $borough) { atLimit limit }
+    }
+  }
+`;
+
+const findOrganisationContactLegacy = (membership: string) => gql`
+  query findOrganisationContact($email: String, $refOrgId: Long) {
+    referringOrganisationContactsPublic( where: {
+      email: { _ilike: $email }
+      referringOrganisation: { id: { _eq: $refOrgId } }
+      archived: { _eq: false }
+    }){
+      id
+      fullName
+      ${membership}
     }
   }
 `;
@@ -188,12 +206,11 @@ const createDeviceRequest = (membership: string) => gql`
 // Membership fields (techaid-server#311) are requested only while the membership flag is on.
 // The allowance hangs off the referee lookup, which already requires the email to belong to the
 // chosen organisation; that match is what lets an anonymous visitor see it.
-const LIMIT_STATUS_SELECTION = 'requestLimitStatus(borough: $borough) { atLimit limit }';
-const FIND_ORGANISATION_CONTACT = findOrganisationContact('', LIMIT_STATUS_SELECTION);
-const FIND_ORGANISATION_CONTACT_MEMBERSHIP = findOrganisationContact(MEMBERSHIP_PUBLIC_SELECTION, LIMIT_STATUS_SELECTION);
+const FIND_ORGANISATION_CONTACT = findOrganisationContact('');
+const FIND_ORGANISATION_CONTACT_MEMBERSHIP = findOrganisationContact(MEMBERSHIP_PUBLIC_SELECTION);
 // Fallbacks without the field, for a server that predates #336 and would reject the query.
-const FIND_ORGANISATION_CONTACT_LEGACY = findOrganisationContact('', '');
-const FIND_ORGANISATION_CONTACT_MEMBERSHIP_LEGACY = findOrganisationContact(MEMBERSHIP_PUBLIC_SELECTION, '');
+const FIND_ORGANISATION_CONTACT_LEGACY = findOrganisationContactLegacy('');
+const FIND_ORGANISATION_CONTACT_MEMBERSHIP_LEGACY = findOrganisationContactLegacy(MEMBERSHIP_PUBLIC_SELECTION);
 const CREATE_DEVICE_REQUEST = createDeviceRequest('');
 const CREATE_DEVICE_REQUEST_MEMBERSHIP = createDeviceRequest('membershipGraceIndex');
 
@@ -1293,13 +1310,15 @@ This device type is not currently being offered. Please choose a different item.
       // The borough chosen at the postcode step; null when unknown (the server then uses its overall cap).
       borough: this.borough || null,
     };
-    const lookup = (query: any) => this.apollo.query({ query, variables }).toPromise();
+    const lookup = (query: any, vars: Record<string, unknown> = variables) => this.apollo.query({ query, variables: vars }).toPromise();
     lookup(this.membershipEnabled() ? FIND_ORGANISATION_CONTACT_MEMBERSHIP : FIND_ORGANISATION_CONTACT).catch(error => {
       // An older server rejects the unknown requestLimitStatus field outright; look up without it
       // and carry on as before (the submit-time check still applies).
       const text = [...graphQLErrorMessages(error), errorText(error)].join(' ');
       if (!text.includes('requestLimitStatus')) throw error;
-      return lookup(this.membershipEnabled() ? FIND_ORGANISATION_CONTACT_MEMBERSHIP_LEGACY : FIND_ORGANISATION_CONTACT_LEGACY);
+      // No borough: the legacy document does not declare it.
+      const legacyVariables = { email: variables.email, refOrgId: variables.refOrgId };
+      return lookup(this.membershipEnabled() ? FIND_ORGANISATION_CONTACT_MEMBERSHIP_LEGACY : FIND_ORGANISATION_CONTACT_LEGACY, legacyVariables);
     }).then(res => {
       const data = res["data"]["referringOrganisationContactsPublic"];
       (data || []).forEach(r => {
