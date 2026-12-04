@@ -8,6 +8,10 @@
  *   - permission: admin:referees (or app:admin)
  * If the server picks other names, change the referee audit strategy and these mocks together.
  *
+ * A referee is a person, so the personal fields (name, email, phone, address) say only THAT they
+ * changed, never the old or new value (agreed with Tony on 4 Dec as a temporary protection until
+ * the team settles how GDPR fields are marked). The organisation is shown with name and id.
+ *
  * Unlike the #331 spec, the rows are checked to be VISIBLE: the page keeps hidden tab panes in the
  * DOM ([destroyOnHide]="false"), so a count or text check alone passes on an invisible table.
  *
@@ -103,15 +107,22 @@ test.describe('referee History tab (#234) @mocked', () => {
     await expect(rows.nth(1)).toContainText('Cat Admin');
     await expect(changes(1)).toHaveText('Archived: no → yes');
 
+    // A referee is a person: personal details say only that they changed, never the values.
     await expect(rows.nth(2)).toContainText('System');
-    await expect(changes(2)).toContainText('Name: Jo Referee → Jo Smith');
-    await expect(changes(2)).toContainText('Phone: 07700900000 → 07700900111');
+    await expect(changes(2)).toContainText('Name changed');
+    await expect(changes(2)).toContainText('Phone changed');
 
     await expect(rows.nth(3)).toContainText('Steve Staff');
-    await expect(changes(3)).toHaveText('Email: a@example.org → b@example.org');
+    await expect(changes(3)).toHaveText('Email changed');
 
     await expect(rows.nth(4)).toContainText('Cat Admin');
     await expect(changes(4)).toHaveText('Referee created');
+
+    // No personal value, old or new, anywhere in the table.
+    const table = (await page.getByTestId('referee-history').textContent()) ?? '';
+    for (const value of ['a@example.org', 'b@example.org', 'Jo Referee', '07700900000', '07700900111']) {
+      expect(table, `"${value}" must not be shown`).not.toContain(value);
+    }
   });
 
   test('app:admin sees the History tab too', async ({ page }) => {
