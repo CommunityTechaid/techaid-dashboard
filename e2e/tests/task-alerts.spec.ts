@@ -193,7 +193,7 @@ test.describe('task alerts @mocked', () => {
     await expect(banner).toBeVisible({ timeout: 15_000 });
     await expect(banner).toHaveClass(/cta-alert-warning/);
     await expect(banner.locator('h3')).toHaveText('12 requests to prep by Fri 11 Dec');
-    await expect(banner).toContainText("12 collect or deliver by Fri 11 Dec 17:00 and don't have the prepped box ticked.");
+    await expect(banner).toContainText("12 collections or deliveries by Fri 11 Dec 17:00 and don't have the prepped box ticked.");
     // The not-prepped-and-short count (unassignedCount: 3) is not listed: the banner counts what the
     // landing-page cards count (ops manager, 4 Dec 2026). No PREPPED_FEWER_DEVICES alert, no second banner.
     await expect(banner).not.toContainText('fewer devices');
@@ -214,6 +214,14 @@ test.describe('task alerts @mocked', () => {
     await expect.poll(() => st.requestFilters.at(-1).AND).toEqual([]);
   });
 
+  test('D&D prep banner says "1 collection or delivery" for a single request', async ({ page }) => {
+    await installMocks(page, [{ ...PREP, count: 1 }]);
+    await page.goto('/dashboard/distributions-and-deliveries');
+    const banner = page.getByTestId('prep-due-banner');
+    await expect(banner).toBeVisible({ timeout: 15_000 });
+    await expect(banner).toContainText('1 collection or delivery by Fri 11 Dec 17:00');
+  });
+
   test('D&D fewer-devices banner: prepped and short only, links to the prepped list', async ({ page }) => {
     // Steve's case 2: prepped, devices not assigned -> no prep banner, a fewer-devices banner.
     const st = await installMocks(page, [{ ...PREP, count: 0 }, FEWER]);
@@ -224,7 +232,7 @@ test.describe('task alerts @mocked', () => {
     await expect(banner).toHaveClass(/cta-alert-primary/);
     await expect(banner.locator('h3')).toHaveText('2 requests with fewer devices than expected');
     await expect(banner).toContainText(
-      '2 collect or deliver by Fri 11 Dec 17:00, are prepped, and have fewer devices assigned than requested.');
+      '2 collections or deliveries by Fri 11 Dec 17:00, are prepped, and have fewer devices assigned than requested.');
     expect(st.alertQueries).toBe(1);
 
     await page.getByTestId('fewer-devices-banner-link').click();
