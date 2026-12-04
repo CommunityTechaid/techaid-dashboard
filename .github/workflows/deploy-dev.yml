@@ -315,8 +315,12 @@ jobs:
           PLAYWRIGHT_JSON_OUTPUT_NAME: test-results/results.json
         run: npx playwright merge-reports --reporter html,json ./all-blob-reports
 
+      # continue-on-error so a breached skip ceiling cannot stop the job before the verdict step
+      # (that would leave the status pending and file no issue); the verdict reads its outcome.
       - name: Skip hygiene summary
+        id: skips
         if: env.VERIFY_RESULT != 'cancelled'
+        continue-on-error: true
         run: node e2e/check-skips.mjs test-results/results.json
 
       - name: Upload merged HTML report
@@ -329,7 +333,11 @@ jobs:
           if-no-files-found: ignore
 
       - name: Publish verdict (status, issue, PR comments)
+        # always(): whatever happened above, the sha must not be left `pending`.
+        if: always()
         uses: actions/github-script@v7
+        env:
+          SKIPS_OUTCOME: ${{ steps.skips.outcome }}
         with:
           script: |
             const fs = require('fs');
@@ -377,12 +385,15 @@ jobs:
             }
 
             const failed = failedTitles.length;
-            const ok = verifyResult === 'success' && haveReport && failed === 0;
+            const skipsOk = process.env.SKIPS_OUTCOME === 'success';
+            const ok = verifyResult === 'success' && haveReport && failed === 0 && skipsOk;
             const description = ok
               ? `${passed + flaky} passed${flaky ? ` (${flaky} flaky)` : ''}${skipped ? `, ${skipped} skipped` : ''}`
               : haveReport && failed
                 ? `${failed} failed of ${total}`
-                : 'Verification did not complete (no report)';
+                : haveReport && !skipsOk
+                  ? `${skipped} of ${total} skipped: over the skip ceiling`
+                  : 'Verification did not complete (no report)';
 
             const summary = [
               `## UAT verification: ${ok ? 'PASSED' : 'FAILED'}`,
@@ -463,10 +474,12 @@ jobs:
               await github.rest.issues.create({ owner, repo, title, body, labels: [label] });
             }
 
-            // One short note on each PR in the range.
+            // One short note on each PR in the range. When the tracking issue was already open, the
+            // failure predates these PRs, so say so rather than imply they caused it.
+            const already = tracking ? ` UAT verification was already failing before this deploy (#${tracking.number}).` : '';
             for (const pr of prs) {
               await github.rest.issues.createComment({
                 owner, repo, issue_number: pr.number,
-                body: `UAT verification failed after this PR's deploy (commit ${sha.slice(0, 7)}): ${description}. Details: ${runUrl}`,
+                body: `UAT verification failed after this PR's deploy (commit ${sha.slice(0, 7)}): ${description}.${already} Details: ${runUrl}`,
               });
             }
