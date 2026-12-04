@@ -153,7 +153,15 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git tag "$TAG"
-          git push origin "$TAG"
+          # A failed tag push must not fail the deploy: by this point UAT already serves the new
+          # build, and a red deploy job skips uat-verify. It does fail when dev moved on during the
+          # run and the newer commits changed a workflow file: GitHub then reads the tag (on the
+          # older commit) as a workflow change, which GITHUB_TOKEN may not push without the
+          # `workflows` scope. First seen 2026-12-04, deploy-dev run 47316172819. The tag is only a
+          # marker; the next deploy tags its own commit.
+          if ! git push origin "$TAG"; then
+            echo "::warning::Could not push $TAG (see the comment on this step). The deploy itself succeeded."
+          fi
 
       # Marks the deployed commit as "verification in flight" the moment the deploy is done, so
       # the production deploy (which requires `uat-verify` = success on dev HEAD) cannot slip
