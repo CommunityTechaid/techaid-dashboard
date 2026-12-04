@@ -9,6 +9,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 section is cut from `[Unreleased]` each time `master` advances after a
 successful production deploy (see "Release Workflow" in `CLAUDE.md`).
 
+## [2.6.0](https://github.com/CommunityTechaid/techaid-dashboard/compare/v2.5.0...v2.6.0) (2026-12-04)
+
+
+### Features
+
+* dev:tech opens the admin screens in non-production builds ([#424](https://github.com/CommunityTechaid/techaid-dashboard/issues/424)) ([c908e37](https://github.com/CommunityTechaid/techaid-dashboard/commit/c908e377aa776d3b834e116a7337016f9edffc55))
+* fewer-devices task alert card ([#427](https://github.com/CommunityTechaid/techaid-dashboard/issues/427)) ([194a77d](https://github.com/CommunityTechaid/techaid-dashboard/commit/194a77d36410194e7effa24b031c91ea1689a436))
+* Status since column and back/forward filter support on the Device Requests list ([#426](https://github.com/CommunityTechaid/techaid-dashboard/issues/426)) ([96a4f53](https://github.com/CommunityTechaid/techaid-dashboard/commit/96a4f53d8459a11078f407aed079259b6cad25eb))
+* stock-based availability (Auto from stock) behind a feature flag ([#429](https://github.com/CommunityTechaid/techaid-dashboard/issues/429)) ([82dfc30](https://github.com/CommunityTechaid/techaid-dashboard/commit/82dfc300b786a4663afb5d0b19e36254b9267390))
+* task-alert cards always show, without icons ([#428](https://github.com/CommunityTechaid/techaid-dashboard/issues/428)) ([d44fd87](https://github.com/CommunityTechaid/techaid-dashboard/commit/d44fd8732a420b3d0656c45ffd0198a092621ced))
+* task-alert cards on the landing page, D&D prep banner and weekly-email settings ([#425](https://github.com/CommunityTechaid/techaid-dashboard/issues/425)) ([911db15](https://github.com/CommunityTechaid/techaid-dashboard/commit/911db15939f3c4ab1d66f6cd0f702764253e07d8))
+
+
+### Bug Fixes
+
+* **csp:** allow Cloudflare Web Analytics ([#445](https://github.com/CommunityTechaid/techaid-dashboard/issues/445)) ([380b680](https://github.com/CommunityTechaid/techaid-dashboard/commit/380b680b34f805f44260006c5b2f2351b944488a)), closes [#439](https://github.com/CommunityTechaid/techaid-dashboard/issues/439)
+* D&D banners say "collection or delivery" instead of "collect or deliver" ([#444](https://github.com/CommunityTechaid/techaid-dashboard/issues/444)) ([88efbbd](https://github.com/CommunityTechaid/techaid-dashboard/commit/88efbbd244de724a95385a31a50d987ad0473c0b))
+* D&D task-alert banners count what the dashboard cards count ([#441](https://github.com/CommunityTechaid/techaid-dashboard/issues/441)) ([168d7e5](https://github.com/CommunityTechaid/techaid-dashboard/commit/168d7e5c848d1cdef0f8d84ac0e75f6bcc159b72))
+* **flags:** describe battery-health-enforcement on the Feature Flags tab ([#433](https://github.com/CommunityTechaid/techaid-dashboard/issues/433)) ([4dc5fc1](https://github.com/CommunityTechaid/techaid-dashboard/commit/4dc5fc1c155c49269f86a14b5804e5f0b24b8512))
+* request and referee pages no longer accept *:organisations (server [#348](https://github.com/CommunityTechaid/techaid-dashboard/issues/348)) ([#415](https://github.com/CommunityTechaid/techaid-dashboard/issues/415)) ([51ff2e5](https://github.com/CommunityTechaid/techaid-dashboard/commit/51ff2e5fe3a070e8125e0f4ce6d97804bbead45c))
+* the old-server referee lookup no longer declares an unused $borough ([#447](https://github.com/CommunityTechaid/techaid-dashboard/issues/447)) ([c8f7be6](https://github.com/CommunityTechaid/techaid-dashboard/commit/c8f7be6fff09de4b660ac766a668ce98aae95845))
+
 ## [2.5.0](https://github.com/CommunityTechaid/techaid-dashboard/compare/v2.4.0...v2.5.0) (2026-11-16)
 
 
