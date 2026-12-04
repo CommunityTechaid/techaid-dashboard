@@ -40,6 +40,11 @@ import { Page, Route } from '@playwright/test';
 import { test, expect } from '../helpers/csp';
 import { loginWith as seedAuth0Cache } from '../helpers/auth0-cache';
 
+// Parallel mode, so this file's tests are spread over workers and CI shards instead of all running
+// on one worker: it is one of the slowest @mocked files and set the length of the e2e job.
+// Every test builds its own stub harness in setup(), and FIX is a constant, so no test depends on another.
+test.describe.configure({ mode: 'parallel' });
+
 const PATH = '/dashboard/distributions-and-deliveries';
 const TABLE_ID = 'distributions-and-deliveries-index';
 const FILTER_KEY = `distributionsAndDeliveriesFilters-${TABLE_ID}`;

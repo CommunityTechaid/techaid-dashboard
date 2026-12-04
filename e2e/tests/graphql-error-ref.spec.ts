@@ -28,6 +28,11 @@ import { Page, Route } from '@playwright/test';
 import { test, expect } from '../helpers/csp';
 import { loginAsStaff, loginWith } from '../helpers/auth0-cache';
 
+// Parallel mode, so this file's tests are spread over workers and CI shards instead of all running
+// on one worker: it is one of the slowest @mocked files and set the length of the e2e job.
+// Every test logs in and stubs its own routes, so no test depends on another. Several wait out the SDK's 15 s send batch.
+test.describe.configure({ mode: 'parallel' });
+
 const INGEST_HOST = 'e2e-mock.in.applicationinsights.azure.com';
 const CONNECTION_STRING =
   `InstrumentationKey=00000000-0000-0000-0000-000000000000;IngestionEndpoint=https://${INGEST_HOST}/`;
