@@ -222,6 +222,9 @@ jobs:
         # fails if something is badly wrong.
         shell: bash
         run: |
+          # In the Playwright container the workspace belongs to another uid, so git refuses it
+          # ("dubious ownership") once actions/checkout's own exception is gone. First run, 2026-12-04.
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
           git fetch --no-tags origin dev
           if ! git merge-base --is-ancestor "$DEPLOYED_SHA" origin/dev; then
             echo "::error::Deployed sha $DEPLOYED_SHA is not on dev's history; refusing to run it."
@@ -317,6 +320,9 @@ jobs:
       - name: Pin the checkout to the deployed commit (a dev commit, checked)
         shell: bash
         run: |
+          # In the Playwright container the workspace belongs to another uid, so git refuses it
+          # ("dubious ownership") once actions/checkout's own exception is gone. First run, 2026-12-04.
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
           git fetch --no-tags origin dev
           if ! git merge-base --is-ancestor "$DEPLOYED_SHA" origin/dev; then
             echo "::error::Deployed sha $DEPLOYED_SHA is not on dev's history; refusing to run it."
@@ -403,6 +409,9 @@ jobs:
         # fails if something is badly wrong.
         shell: bash
         run: |
+          # In the Playwright container the workspace belongs to another uid, so git refuses it
+          # ("dubious ownership") once actions/checkout's own exception is gone. First run, 2026-12-04.
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
           git fetch --no-tags origin dev
           if ! git merge-base --is-ancestor "$DEPLOYED_SHA" origin/dev; then
             echo "::error::Deployed sha $DEPLOYED_SHA is not on dev's history; refusing to run it."
