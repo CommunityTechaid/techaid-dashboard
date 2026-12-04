@@ -18,6 +18,18 @@ function isLiveSmokeExplicitlyRequested(): boolean {
 }
 const excludeLiveSmokeByDefault = !isLiveSmokeExplicitlyRequested();
 
+// Cloudflare only lets allow-listed IPs reach app-testing / api-testing (WAF custom rule 3). Rule 2
+// also accepts this header, for those two hosts only, so CI can run from GitHub's runners without
+// opening their IP ranges. The value lives in the `uat` GitHub environment as UAT_EDGE_KEY (see
+// deploy-dev.yml). Unset locally: office and staff IPs are already allow-listed.
+// extraHTTPHeaders goes on every request the browser makes, third parties included (Auth0 and
+// Cloudflare's own Turnstile in practice; Typeform and App Insights are blackholed below). The key
+// unlocks nothing but the two UAT hosts, so that is accepted rather than scoping it per host,
+// which page.route would do but which every spec's own routes would then have to preserve.
+const edgeHeaders: Record<string, string> = process.env.UAT_EDGE_KEY
+  ? { 'x-cta-ci-key': process.env.UAT_EDGE_KEY }
+  : {};
+
 /**
  * Playwright config for running tests against the deployed UAT front-end at
  * app-testing.communitytechaid.org.uk — Option B, as opposed to the default
@@ -64,6 +76,7 @@ export default defineConfig({
   timeout: 60_000,
   use: {
     baseURL: 'https://app-testing.communitytechaid.org.uk',
+    extraHTTPHeaders: edgeHeaders,
     trace: 'on-first-retry',
     screenshot: 'only-on-failure',
   },
@@ -106,7 +119,7 @@ export default defineConfig({
           // response.json(), which throws a SyntaxError on the zstd magic bytes — the app
           // itself never sees this, it's an artefact of the interceptor's passthrough.
           // Dropping zstd from what Firefox offers avoids it without touching the app.
-          extraHTTPHeaders: { 'Accept-Encoding': 'gzip, deflate, br' },
+          extraHTTPHeaders: { ...edgeHeaders, 'Accept-Encoding': 'gzip, deflate, br' },
         },
         testIgnore: /tabs-debug\.spec\.ts/,
       },
