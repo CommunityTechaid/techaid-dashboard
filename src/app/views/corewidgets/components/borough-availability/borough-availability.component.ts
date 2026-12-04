@@ -1,4 +1,4 @@
-import { Component, OnDestroy, OnInit, ChangeDetectionStrategy, ChangeDetectorRef, inject, signal } from '@angular/core';
+import { Component, OnDestroy, OnInit, ChangeDetectionStrategy, ChangeDetectorRef, TemplateRef, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Apollo } from 'apollo-angular';
 import gql from 'graphql-tag';
@@ -6,6 +6,8 @@ import { ToastrService } from 'ngx-toastr';
 import { toastError } from '@app/shared/utils/error-toast';
 import { Subject, Subscription, catchError, debounceTime, distinctUntilChanged, filter, of, switchMap } from 'rxjs';
 import { NgSelectComponent } from '@ng-select/ng-select';
+import { NgbModal } from '@ng-bootstrap/ng-bootstrap';
+import { ALL_BOROUGHS } from '@app/shared/utils/boroughs';
 import { BoroughAvailabilityService } from '@app/shared/services/borough-availability.service';
 import { OFFERABLE_DEVICE_TYPES, DEVICE_TYPE_LOOKUP } from '@app/shared/utils/device-types';
 
@@ -154,6 +156,13 @@ export interface DeviceColumn {
 }
 
 export interface GroupRow {
+  /**
+   * Stable client-side identity for the row: the server id for a stored group, `new-N` for one
+   * created on this screen and not yet saved. `id` is null for those, so it cannot key the
+   * template, the editor or the ngModel names.
+   */
+  key: string;
+  /** Null until the server creates the group; null is what makes the save payload omit `id`. */
   id: string | null;
   name: string;
   boroughs: string[];
@@ -255,9 +264,11 @@ export class BoroughAvailabilityComponent implements OnInit, OnDestroy {
   private loaded = false;
 
   /** Which cell's editor row is open. Only ever one, per the design. */
-  readonly editing = signal<{ groupId: string | null; key: string } | null>(null);
+  readonly editing = signal<{ groupId: string; key: string } | null>(null);
 
   private sub = new Subscription();
+  private readonly modals = inject(NgbModal);
+  private newGroupSeq = 0;
   // The organisation picker writes `loading`/`options` onto plain row objects from rxjs callbacks:
   // mark for check so the view repaints without zone.js (#115).
   private readonly cdr = inject(ChangeDetectorRef);
@@ -292,6 +303,7 @@ export class BoroughAvailabilityComponent implements OnInit, OnDestroy {
       .subscribe({
         next: ({ data }) => {
           this.groups.set((data?.boroughGroups ?? []).map((group) => ({
+            key: String(group.id),
             id: String(group.id),
             name: group.name,
             boroughs: [...(group.boroughs ?? [])],
@@ -444,10 +456,18 @@ export class BoroughAvailabilityComponent implements OnInit, OnDestroy {
 
     const byId = new Map(before.groups.map((g) => [g.id, g]));
     this.groups().forEach((group) => {
-      const original = byId.get(group.id);
+      const original = group.id ? byId.get(group.id) : undefined;
       if (!original) {
         count += 1;
         return;
+      }
+      // Rename / membership / status only change through split, but they are saved, so they count.
+      if (
+        original.name !== group.name ||
+        original.status !== group.status ||
+        original.boroughs.join('\u0000') !== group.boroughs.join('\u0000')
+      ) {
+        count += 1;
       }
       if (original.maxPerReferee !== group.maxPerReferee) count += 1;
       this.columns.forEach((column) => {
@@ -471,12 +491,12 @@ export class BoroughAvailabilityComponent implements OnInit, OnDestroy {
   // --- cell editing -------------------------------------------------------------------------
 
   isEditing(group: GroupRow, column: DeviceColumn): boolean {
-    return this.editing()?.groupId === group.id && this.editing()?.key === column.key;
+    return this.editing()?.groupId === group.key && this.editing()?.key === column.key;
   }
 
   /** Open this cell's editor, or close it if it is already the open one. */
   toggleEditor(group: GroupRow, column: DeviceColumn): void {
-    this.editing.set(this.isEditing(group, column) ? null : { groupId: group.id, key: column.key });
+    this.editing.set(this.isEditing(group, column) ? null : { groupId: group.key, key: column.key });
   }
 
   closeEditor(): void {
@@ -513,6 +533,104 @@ export class BoroughAvailabilityComponent implements OnInit, OnDestroy {
     return this.columns.some((column) => group.modes[column.key] === 'AUTO');
   }
 
+  // --- linking: split a group / add a group ------------------------------------------------------
+  // Both are staged like every other edit: they only change `groups`, so the unsaved counter,
+  // Discard and the wholesale Save pick them up with no special casing.
+
+  /** The group the split confirm is asking about. A signal because the modal is its own view root. */
+  readonly splitTarget = signal<GroupRow | null>(null);
+
+  /** How many exceptions are attached to the group being split (they stay with the original id). */
+  splitExceptionCount(): number {
+    const id = this.splitTarget()?.id;
+    return id ? this.exceptions().filter((e) => e.boroughGroupId === id).length : 0;
+  }
+
+  askSplit(group: GroupRow, modal: TemplateRef<unknown>): void {
+    if (this.saving() || !this.loaded || group.boroughs.length < 2) return;
+    this.splitTarget.set(group);
+    this.modals.open(modal, { centered: true }).result.then(
+      () => this.split(group),
+      () => undefined, // dismissed: nothing staged
+    );
+  }
+
+  /**
+   * Dissolve a linked group into one group per borough, copying modes, status and limit.
+   *
+   * The original record keeps its id and the FIRST borough, so exceptions (which point at the id)
+   * and the group's history stay attached to a real row; every other borough becomes a new row
+   * with no id, which the wholesale save creates. Rows are replaced rather than mutated: Apollo v4
+   * freezes what it returns and the originals here came from it.
+   */
+  private split(group: GroupRow): void {
+    const current = this.groups();
+    const index = current.findIndex((g) => g.key === group.key);
+    if (index < 0 || group.boroughs.length < 2) return;
+    const [first, ...rest] = group.boroughs;
+    const keep: GroupRow = { ...group, name: first, boroughs: [first], modes: { ...group.modes } };
+    const created: GroupRow[] = rest.map((borough) => ({
+      key: `new-${++this.newGroupSeq}`,
+      id: null,
+      name: borough,
+      boroughs: [borough],
+      status: group.status,
+      maxPerReferee: group.maxPerReferee,
+      modes: { ...group.modes },
+    }));
+    this.editing.set(null);
+    this.groups.set([...current.slice(0, index), keep, ...created, ...current.slice(index + 1)]);
+  }
+
+  /** Boroughs the codebase knows that no group (saved or staged) contains yet. */
+  readonly unassignedBoroughs = computed(() => {
+    const taken = new Set(this.groups().flatMap((g) => g.boroughs));
+    return ALL_BOROUGHS.filter((b) => !taken.has(b.name));
+  });
+
+  readonly addSelected = signal<string[]>([]);
+  /** Null until the admin types; then their text wins over the generated "A & B". */
+  readonly addNameOverride = signal<string | null>(null);
+  readonly addStatus = signal('PILOT');
+  readonly addName = computed(() => this.addNameOverride() ?? this.addSelected().join(' & '));
+  readonly addValid = computed(() => this.addSelected().length > 0 && this.addName().trim().length > 0);
+
+  toggleAddBorough(name: string, on: boolean): void {
+    const without = this.addSelected().filter((n) => n !== name);
+    // Keep the shared list's order, so the generated name is stable whichever box was ticked first.
+    this.addSelected.set(on ? this.unassignedBoroughs().map((b) => b.name).filter((n) => n === name || without.includes(n)) : without);
+  }
+
+  askAdd(modal: TemplateRef<unknown>): void {
+    if (this.saving() || !this.loaded || this.unassignedBoroughs().length === 0) return;
+    this.addSelected.set([]);
+    this.addNameOverride.set(null);
+    this.addStatus.set('PILOT');
+    this.modals.open(modal, { centered: true }).result.then(
+      () => this.addGroup(),
+      () => undefined,
+    );
+  }
+
+  private addGroup(): void {
+    if (!this.addValid()) return;
+    const modes: Record<string, Mode> = {};
+    // Every device type OFF: new groups start closed and are opened deliberately (handoff rule).
+    this.columns.forEach((column) => (modes[column.key] = 'OFF'));
+    this.groups.set([
+      ...this.groups(),
+      {
+        key: `new-${++this.newGroupSeq}`,
+        id: null,
+        name: this.addName().trim(),
+        boroughs: [...this.addSelected()],
+        status: this.addStatus(),
+        maxPerReferee: 1,
+        modes,
+      },
+    ]);
+  }
+
   // --- exceptions ---------------------------------------------------------------------------
 
   addException(): void {
@@ -520,8 +638,10 @@ export class BoroughAvailabilityComponent implements OnInit, OnDestroy {
       ...this.exceptions(),
       this.exceptionRow({
         organisationId: null,
-        boroughGroupId: this.groups()[0]?.id ?? null,
-        maxPerReferee: this.groups()[0]?.maxPerReferee ?? 1,
+        // First SAVED group: an exception needs a real group id, and a group created on this
+        // screen has none until it is saved.
+        boroughGroupId: this.groups().find((g) => g.id)?.id ?? null,
+        maxPerReferee: this.groups().find((g) => g.id)?.maxPerReferee ?? 1,
         options: [],
       }),
     ]);
@@ -717,7 +837,9 @@ export class BoroughAvailabilityComponent implements OnInit, OnDestroy {
         variables: {
           data: {
             groups: this.groups().map((group) => ({
-              id: group.id,
+              // Omitted, not null, for a group created on this screen: absent id is the server's
+              // "create a new group" signal.
+              ...(group.id ? { id: group.id } : {}),
               name: group.name,
               boroughs: group.boroughs,
               status: group.status,

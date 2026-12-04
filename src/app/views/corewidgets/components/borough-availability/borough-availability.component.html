@@ -90,21 +90,30 @@
               <td class="text-center text-muted small">—</td>
             </tr>
 
-            @for (group of groups(); track group.id) {
-              <tr [attr.data-testid]="'group-row-' + group.id">
+            @for (group of groups(); track group.key) {
+              <tr [attr.data-testid]="'group-row-' + group.key">
                 <th scope="row" class="fw-normal">
                   <div class="fw-bold">{{ group.name }}</div>
                   <div class="text-muted small">
                     {{ group.boroughs.join(', ') }}
                     @if (group.boroughs.length > 1) {
-                      <span class="ms-1"><i class="fas fa-link"></i> Linked group · {{ group.boroughs.length }} boroughs</span>
+                      <span class="ms-1">
+                        <i class="fas fa-link"></i> Linked group · {{ group.boroughs.length }} boroughs ·
+                        <button
+                          type="button"
+                          class="btn btn-link btn-sm p-0 align-baseline small"
+                          [attr.data-testid]="'split-' + group.key"
+                          [disabled]="saving()"
+                          (click)="askSplit(group, splitModal)"
+                        >split</button>
+                      </span>
                     }
                   </div>
                   <!-- Plain muted text, not a badge. An amber badge reads as a warning that
                        something needs attention, and PILOT is a settled state of the group, not
                        a problem with it. -->
                   @if (group.status !== 'LIVE') {
-                    <div class="text-muted small" [attr.data-testid]="'group-status-' + group.id">
+                    <div class="text-muted small" [attr.data-testid]="'group-status-' + group.key">
                       {{ group.status }}
                     </div>
                   }
@@ -124,7 +133,7 @@
                     <button
                       type="button"
                       class="btn btn-sm p-1 border-0 bg-transparent"
-                      [attr.data-testid]="'cell-' + group.id + '-' + column.key"
+                      [attr.data-testid]="'cell-' + group.key + '-' + column.key"
                       [disabled]="saving() || isGloballyOff(column.key)"
                       [attr.aria-label]="column.label + ' in ' + group.name + ': ' + modeOf(group, column.key)
                         + (isGloballyOff(column.key) ? ' (disabled: switched off for all boroughs)' : '')"
@@ -144,10 +153,10 @@
                     min="0"
                     class="form-control form-control-sm text-center mx-auto"
                     style="max-width: 5rem;"
-                    [attr.data-testid]="'max-per-referee-' + group.id"
+                    [attr.data-testid]="'max-per-referee-' + group.key"
                     [disabled]="saving()"
                     [(ngModel)]="group.maxPerReferee"
-                    [name]="'maxPerReferee-' + group.id"
+                    [name]="'maxPerReferee-' + group.key"
                   />
                 </td>
               </tr>
@@ -155,7 +164,7 @@
               <!-- In-flow editor row, spanning the full grid width and sitting directly under its
                    group. Deliberately not a popover: an absolutely-positioned panel has no room
                    in a full-width matrix and clipped in review. -->
-              @if (editing() && editing().groupId === group.id && editingColumn(); as column) {
+              @if (editing() && editing().groupId === group.key && editingColumn(); as column) {
                 <tr class="table-light" data-testid="cell-editor">
                   <td [attr.colspan]="columns.length + 2">
                     <div class="d-flex justify-content-between align-items-start gap-3 p-2">
@@ -229,7 +238,7 @@
               @if (hasAuto(group)) {
                 <tr>
                   <td [attr.colspan]="columns.length + 2" class="py-1">
-                    <div class="alert alert-warning py-2 mb-0 small" [attr.data-testid]="'auto-warning-' + group.id">
+                    <div class="alert alert-warning py-2 mb-0 small" [attr.data-testid]="'auto-warning-' + group.key">
                       Some device types in {{ group.name }} are set to <strong>Auto from stock</strong>,
                       which is not yet implemented — they are treated as <strong>Off</strong> and will
                       not be offered.
@@ -241,9 +250,117 @@
           </tbody>
         </table>
       </div>
+      <div class="d-flex align-items-center gap-3 mt-3">
+        <!-- Disabled with the reason beside it, not just in a tooltip: a disabled button with no
+             visible explanation reads as broken. -->
+        <button
+          type="button"
+          class="btn btn-outline-primary btn-sm"
+          data-testid="add-borough-group"
+          [disabled]="saving() || unassignedBoroughs().length === 0"
+          [attr.title]="unassignedBoroughs().length === 0 ? 'Every borough is already in a group.' : null"
+          (click)="askAdd(addModal)"
+        >
+          <i class="fas fa-plus"></i> Add borough group
+        </button>
+        @if (unassignedBoroughs().length === 0) {
+          <span class="text-muted small" data-testid="add-group-none-left">Every borough is already in a group.</span>
+        } @else {
+          <span class="text-muted small">Boroughs outside a group are treated as out of area by the postcode check.</span>
+        }
+      </div>
     }
   </div>
 </div>
+
+<ng-template #splitModal let-close="close" let-dismiss="dismiss">
+  <div class="modal-header">
+    <h5 class="modal-title">Split {{ splitTarget()?.name }}?</h5>
+  </div>
+  <div class="modal-body" data-testid="split-dialog">
+    <p>
+      This dissolves the linked group into one group per borough
+      ({{ splitTarget()?.boroughs?.join(', ') }}). Each new group copies this group's device settings,
+      status and request limit.
+    </p>
+    @if (splitExceptionCount() > 0) {
+      <p data-testid="split-exceptions-note">
+        The {{ splitExceptionCount() }} organisation exception{{ splitExceptionCount() === 1 ? '' : 's' }} on this
+        group will stay with the <strong>{{ splitTarget()?.boroughs?.[0] }}</strong> group.
+      </p>
+    } @else {
+      <p class="text-muted" data-testid="split-exceptions-note">
+        No organisation exceptions are attached to this group.
+        The original group record is kept as the <strong>{{ splitTarget()?.boroughs?.[0] }}</strong> group.
+      </p>
+    }
+    <p class="text-muted small mb-0">
+      Nothing is saved until you press Save Configuration; Discard undoes it.
+    </p>
+  </div>
+  <div class="modal-footer">
+    <button type="button" class="btn btn-link text-muted" data-testid="split-cancel" (click)="dismiss()">Cancel</button>
+    <button type="button" class="btn btn-primary" data-testid="split-confirm" (click)="close('split')">Split group</button>
+  </div>
+</ng-template>
+
+<ng-template #addModal let-close="close" let-dismiss="dismiss">
+  <div class="modal-header">
+    <h5 class="modal-title">Add borough group</h5>
+  </div>
+  <div class="modal-body" data-testid="add-group-dialog">
+    <fieldset class="mb-3">
+      <legend class="form-label fs-6">Boroughs not in any group yet</legend>
+      @for (borough of unassignedBoroughs(); track borough.code) {
+        <div class="form-check">
+          <input
+            class="form-check-input"
+            type="checkbox"
+            [id]="'add-borough-' + borough.code"
+            [attr.data-testid]="'add-borough-' + borough.name"
+            [checked]="addSelected().includes(borough.name)"
+            (change)="toggleAddBorough(borough.name, $any($event.target).checked)"
+          />
+          <label class="form-check-label" [for]="'add-borough-' + borough.code">{{ borough.name }}</label>
+        </div>
+      }
+      <div class="form-text">Choose more than one to create a linked group.</div>
+    </fieldset>
+    <div class="mb-3">
+      <label class="form-label" for="add-group-name">Name</label>
+      <input
+        id="add-group-name"
+        class="form-control form-control-sm"
+        data-testid="add-group-name"
+        [value]="addName()"
+        (input)="addNameOverride.set($any($event.target).value)"
+      />
+    </div>
+    <div class="mb-1">
+      <label class="form-label" for="add-group-status">Status</label>
+      <select
+        id="add-group-status"
+        class="form-select form-select-sm"
+        data-testid="add-group-status"
+        [value]="addStatus()"
+        (change)="addStatus.set($any($event.target).value)"
+      >
+        <option value="LIVE">LIVE</option>
+        <option value="PILOT">PILOT</option>
+        <option value="DRAFT">DRAFT</option>
+      </select>
+    </div>
+    <p class="text-muted small mt-3 mb-0">
+      Every device type starts Off. Set the request limit and open device types in the matrix, then Save Configuration.
+    </p>
+  </div>
+  <div class="modal-footer">
+    <button type="button" class="btn btn-link text-muted" (click)="dismiss()">Cancel</button>
+    <button type="button" class="btn btn-primary" data-testid="add-group-confirm" [disabled]="!addValid()" (click)="close('add')">
+      Add group
+    </button>
+  </div>
+</ng-template>
 
 <div class="card shadow mb-4">
   <div class="card-header py-3 d-flex justify-content-between align-items-center">
@@ -300,8 +417,12 @@
                   [(ngModel)]="row.boroughGroupId"
                   [name]="'exceptionGroup-' + $index"
                 >
-                  @for (group of groups(); track group.id) {
-                    <option [value]="group.id">{{ group.name }}</option>
+                  <!-- A group created on this screen has no id until it is saved, and an exception
+                       must point at a real one — listed so it is visible, but not selectable. -->
+                  @for (group of groups(); track group.key) {
+                    <option [value]="group.id" [disabled]="!group.id">
+                      {{ group.name }}{{ group.id ? '' : ' (save first to add exceptions)' }}
+                    </option>
                   }
                 </select>
               </td>
