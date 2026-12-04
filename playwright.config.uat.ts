@@ -76,6 +76,10 @@ export default defineConfig({
   timeout: 60_000,
   use: {
     baseURL: 'https://app-testing.communitytechaid.org.uk',
+    // Bound every click / fill / hover. Without this an action on an element that never appears
+    // waits out the whole test timeout (7 minutes in uat-list-pages-live), on every retry, as the
+    // first M2M run did on admin-only audit tabs. 30 s is far above any real render on UAT.
+    actionTimeout: 30_000,
     extraHTTPHeaders: edgeHeaders,
     trace: 'on-first-retry',
     screenshot: 'only-on-failure',

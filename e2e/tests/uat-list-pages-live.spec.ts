@@ -226,7 +226,19 @@ function detailTable(
   const { listPath, segment, tab, wantRows = 6, noSearch, plain } = opts;
   const openTab = async (page: Page) => {
     if (!tab) return;
-    await page.getByRole('tab', { name: tab }).click();
+    // Bounded, and failing with a reason: an unbounded click on a tab that is not there (e.g. an
+    // admin-only tab for a token without that authority) waits out the whole 7-minute test
+    // timeout, on every record scanned and every retry. Wait for the detail page's tabs to render
+    // first (any tab: role and user pages have no Details tab), then give the wanted one a short window.
+    await expect(page.getByRole('tab').first(), `detail page tabs never rendered on ${page.url()}`).toBeVisible({
+      timeout: 30_000,
+    });
+    const wanted = page.getByRole('tab', { name: tab });
+    await expect(
+      wanted,
+      `no "${tab.source}" tab on ${page.url()}. Admin-only tabs (audit) are hidden without the matching admin:* authority`,
+    ).toBeVisible({ timeout: 10_000 });
+    await wanted.click();
     // ngbNav fades the old pane out before it renders the new one, so for ~200-450 ms after the
     // click `.tab-pane.active` is still the previous tab's pane. On a role page that is the Users
     // table, whose length menu offers 5, so reading it there and then selecting 5 on the
@@ -607,6 +619,11 @@ async function distributionsQuickFilter(page: Page, wrapper: Locator) {
  * and their tabs would only prove "Access Denied". Every other table is tagged.
  */
 const NOT_M2M = new Set([
+  // Audit history is admin-only (dashboard tabs need admin:kits / admin:organisations, and so does
+  // the API since techaid-server's audit-trail fix). The M2M token has no admin:* authority, so
+  // these tabs are absent for it by design; audit-permission-gate-live.spec.ts asserts exactly that.
+  'kit audit (kit-audit-component)',
+  'device request audit (device-request-audit-component)',
   'roles (role-index)',
   'users (user-index)',
   'role users (role-users)',
