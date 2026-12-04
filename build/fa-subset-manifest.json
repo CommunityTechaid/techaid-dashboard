@@ -1,6 +1,6 @@
 {
   "fontAwesomeVersion": "7.3.1",
-  "generatedAt": "2026-12-04T08:36:50.111Z",
+  "generatedAt": "2026-12-04T08:45:51.215Z",
   "icons": [
     {
       "name": "fa-address-book",
@@ -49,10 +49,6 @@
     {
       "name": "fa-calendar",
       "codepoint": "f133"
-    },
-    {
-      "name": "fa-calendar-times",
-      "codepoint": "f273"
     },
     {
       "name": "fa-check",
@@ -129,10 +125,6 @@
     {
       "name": "fa-home",
       "codepoint": "f015"
-    },
-    {
-      "name": "fa-hourglass-half",
-      "codepoint": "f252"
     },
     {
       "name": "fa-info-circle",
@@ -280,12 +272,12 @@
     {
       "file": "fa-regular-400.woff2",
       "before": 19512,
-      "after": 2728
+      "after": 2528
     },
     {
       "file": "fa-solid-900.woff2",
       "before": 119488,
-      "after": 6792
+      "after": 6636
     },
     {
       "file": "fa-brands-400.woff2",
