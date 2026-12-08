@@ -4,5 +4,19 @@
       "Bash(npx playwright:*)",
       "Bash(gh run *)"
     ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|PowerShell",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/package-age-guard.mjs\"",
+            "timeout": 30
+          }
+        ]
+      }
+    ]
   }
 }
