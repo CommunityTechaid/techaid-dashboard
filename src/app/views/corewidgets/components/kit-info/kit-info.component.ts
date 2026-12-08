@@ -682,6 +682,8 @@ export class KitInfoComponent implements OnInit, OnDestroy {
               },
               hideExpression: (model, state, field) => {
                 const data = (field.parent.formControl as any).getRawValue() || {};
+                // A ticked flag stays visible at any status: the form locks the status while it is ticked, so hiding it would leave no way to release it (#449).
+                if (data['subStatus']?.lockedToUser) { return false; }
                 const supportedDevices = ['SMARTPHONE','TABLET','OTHER'];
                 return !(supportedDevices.includes(data['type']));
               },
@@ -704,6 +706,7 @@ export class KitInfoComponent implements OnInit, OnDestroy {
               },
               hideExpression: (model, state, field) => {
                 const data = (field.parent.formControl as any).getRawValue() || {};
+                if (data['subStatus']?.wipeFailed) { return false; }
                 const supportedDevices = ['DESKTOP','LAPTOP','ALLINONE','OTHER'];
                 // Only show if device type is supported AND status is PROCESSING_START
                 return !(supportedDevices.includes(data['type']) && data['status'] === 'PROCESSING_START');
@@ -727,6 +730,7 @@ export class KitInfoComponent implements OnInit, OnDestroy {
               },
               hideExpression: (model, state, field) => {
                 const data = (field.parent.formControl as any).getRawValue() || {};
+                if (data['subStatus']?.installationOfOSFailed) { return false; }
                 // Hide if device is COMMSDEVICE/BROADBANDHUB OR if status is not PROCESSING_WIPED
                 return (data['type'] === 'COMMSDEVICE' || data['type'] === 'BROADBANDHUB') || data['status'] !== 'PROCESSING_WIPED';
               },
@@ -749,6 +753,7 @@ export class KitInfoComponent implements OnInit, OnDestroy {
               },
               hideExpression: (model, state, field) => {
                 const data = (field.parent.formControl as any).getRawValue() || {};
+                if (data['subStatus']?.needsFurtherInvestigation) { return false; }
                 // Only show if status is PROCESSING_OS_INSTALLED
                 return data['status'] !== 'PROCESSING_OS_INSTALLED';
               },
@@ -772,6 +777,7 @@ export class KitInfoComponent implements OnInit, OnDestroy {
               },
               hideExpression: (model, state, field) => {
                 const data = (field.parent.formControl as any).getRawValue() || {};
+                if (data['subStatus']?.needsSparePart) { return false; }
                 // Only show if status is PROCESSING_OS_INSTALLED
                 return data['status'] !== 'PROCESSING_OS_INSTALLED';
               },

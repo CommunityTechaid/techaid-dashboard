@@ -234,13 +234,16 @@ test.describe('update scanner mode and apply @mocked', () => {
     expect(capturedUpdates).toHaveLength(0);
   });
 
-  test('the same device flag does NOT block the OS-installed mode', async ({ page }) => {
+  test('a device flag blocks EVERY mode, including OS-installed, and sends no mutation (#449)', async ({ page }) => {
     test.setTimeout(60_000);
     const capturedUpdates: any[] = [];
     await installMocks(page, {
       kits: {
+        // "Device wipe failed?" only has a checkbox at PROCESSING_START, so moving this device on
+        // would hide the only control that can release the lock (#449).
         '19246': kitFixture(19246, {
-          subStatus: { ...SUB_STATUS_CLEAR, needsSparePart: true },
+          status: 'PROCESSING_START',
+          subStatus: { ...SUB_STATUS_CLEAR, wipeFailed: true },
         }),
       },
       capturedUpdates,
@@ -250,8 +253,12 @@ test.describe('update scanner mode and apply @mocked', () => {
     await scan(page, 'CTA*OS-INSTALLED');
     await scan(page, '19246');
 
-    await expect(banner(page)).toContainText('→ OS installed ✓', { timeout: 15_000 });
-    expect(capturedUpdates).toHaveLength(1);
+    await expect(banner(page)).toContainText(
+      "#19246 can't move to OS installed — a device flag is set (e.g. needs spare part). " +
+        'Clear it on the device record first.',
+      { timeout: 15_000 },
+    );
+    expect(capturedUpdates).toHaveLength(0);
   });
 
   test('a device already in the target status is reported, not re-sent', async ({ page }) => {

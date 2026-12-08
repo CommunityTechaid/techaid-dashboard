@@ -19,6 +19,7 @@ import { DatePipe } from '@angular/common';
 import { NativeTableComponent, NativeTableRowDirective, NativeTableHeaderDirective } from '@app/shared/modules/native-table/native-table.component';
 import { TableColumn, TableSource } from '@app/shared/modules/native-table/table-types';
 import { toastError, toastWarning } from '@app/shared/utils/error-toast';
+import { hasBlockingFlag } from '@app/shared/utils/blocking-flags';
 
 const QUERY_ENTITY = gql`
   query findAllKits(
@@ -54,6 +55,13 @@ const QUERY_ENTITY = gql`
         updatedAt
         createdAt
         lotId
+        subStatus {
+          wipeFailed
+          installationOfOSFailed
+          needsFurtherInvestigation
+          needsSparePart
+          lockedToUser
+        }
         donor {
           id
           name
@@ -90,6 +98,13 @@ const QUERY_ID_LIST_LOOKUP = gql`
       content {
         id
         status
+        subStatus {
+          wipeFailed
+          installationOfOSFailed
+          needsFurtherInvestigation
+          needsSparePart
+          lockedToUser
+        }
       }
     }
   }
@@ -327,13 +342,15 @@ export class KitIndexComponent implements OnInit, OnDestroy {
   // rebuilds that object wholesale and persists it to localStorage, so an ID list
   // parked there would survive a filter change and outlive the search box.
   idListIds: number[] = [];
-  idListMatched: { id: any, status: string }[] = [];
+  idListMatched: { id: any, status: string, subStatus?: any }[] = [];
   idListMissingIds: number[] = [];
   idListLookupFailed = false;
   idListShowAllMissing = false;
   private idListTerm: string = null;
   readonly idListMissingPreview = 20;
 
+  /** Selected devices carrying a blocking flag: skipped by the bulk update (#449). */
+  bulkFlaggedIds: any[] = [];
   bulkStatusBreakdown: { status: string, label: string, count: number }[] = [];
 
   bulkUpdateForm: FormGroup = new FormGroup({});
@@ -883,7 +900,7 @@ export class KitIndexComponent implements OnInit, OnDestroy {
         && res.data['kitsConnection']['content']) || [];
       // Apollo v4 freezes results — clone rather than reusing the frozen rows,
       // since these objects end up in `selections`.
-      this.idListMatched = content.map(k => ({ id: k.id, status: k.status }));
+      this.idListMatched = content.map(k => ({ id: k.id, status: k.status, subStatus: k.subStatus }));
       const found = {};
       this.idListMatched.forEach(k => { found[k.id] = true; });
       this.idListMissingIds = requested.filter(id => !found[id]);
@@ -1314,6 +1331,7 @@ export class KitIndexComponent implements OnInit, OnDestroy {
     this.bulkUpdateModel = {};
     this.bulkUpdateForm.reset();
     this.bulkStatusBreakdown = this.tallyStatuses(this.selected);
+    this.bulkFlaggedIds = this.selected.filter(s => hasBlockingFlag(s.subStatus)).map(s => s.id);
     this.modalService.open(this.bulkUpdateModalTpl, { centered: true, size: 'lg' });
   }
 
@@ -1359,9 +1377,12 @@ export class KitIndexComponent implements OnInit, OnDestroy {
   }
 
   bulkUpdate(data: any, close: () => void) {
-    const ids = this.selected.map(s => s.id);
+    // Mirror kit-info, which locks the status of any flagged device: skip those and say so, rather
+    // than moving them to a status where their flag checkbox is hidden and can't be unticked (#449).
+    const skipped = this.selected.filter(s => hasBlockingFlag(s.subStatus)).map(s => s.id);
+    const ids = this.selected.filter(s => !hasBlockingFlag(s.subStatus)).map(s => s.id);
     if (!ids.length) {
-      this.toastr.warning('<small>No devices selected.</small>', '', { enableHtml: true });
+      this.toastr.warning('<small>No devices selected, or all of them are flagged.</small>', '', { enableHtml: true });
       return;
     }
     this.apollo.mutate({
@@ -1369,6 +1390,11 @@ export class KitIndexComponent implements OnInit, OnDestroy {
       variables: { ids, status: data.status }
     }).subscribe(() => {
       this.toastr.info(`<small>Successfully updated ${ids.length} device(s)</small>`, 'Bulk Update', { enableHtml: true });
+      if (skipped.length) {
+        this.toastr.warning(
+          `<small>Skipped ${skipped.length} flagged device(s): ${skipped.join(', ')}. Clear the flag on the device record first.</small>`,
+          'Bulk Update', { enableHtml: true, disableTimeOut: true });
+      }
       this.clearSelection();
       this.allPageSelected = false;
       // The selection state is host-template state written from an Apollo callback; don't rely on the

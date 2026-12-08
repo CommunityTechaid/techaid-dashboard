@@ -8,6 +8,7 @@ import { KIT_STATUS } from '../kit-info/kit-info.component';
 import { KitScannerApiService, ScannerKit } from './kit-scanner-api.service';
 import { isNetworkError } from '@app/shared/utils';
 import { errorToastText, toastError } from '@app/shared/utils/error-toast';
+import { hasBlockingFlag } from '@app/shared/utils/blocking-flags';
 
 /**
  * A mode the scanner can be set to. `code` is the payload on the printed
@@ -40,24 +41,6 @@ export const PAUSE_CODE = 'PAUSED';
  * scanned, so a long one is almost certainly a mis-scan into the note box.
  */
 export const NOTE_MAX_LENGTH = 240;
-
-/**
- * Statuses `kit-info` refuses to let a flagged device hold. The scanner honours
- * the same rule for the two modes it offers â€” and it is the ONLY thing enforcing it:
- * `updateKits` applies the status server-side with no sub-status validation
- * (techaid-server KitMutations.kt). Removing this check silently re-opens the
- * hole for every scan.
- */
-const FLAG_BLOCKED_STATUSES = ['ALLOCATION_QC_COMPLETED', 'ALLOCATION_READY'];
-
-/** The sub-status flags that block those statuses. Mirrors kit-info. */
-const BLOCKING_FLAGS = [
-  'wipeFailed',
-  'installationOfOSFailed',
-  'needsFurtherInvestigation',
-  'needsSparePart',
-  'lockedToUser',
-] as const;
 
 type BannerKind = 'success' | 'info' | 'warning' | 'error' | 'neutral';
 
@@ -356,7 +339,11 @@ export class KitScannerComponent implements OnInit, AfterViewInit, ScanModeStrat
       return;
     }
 
-    if (isBlockedByFlag(mode, kit)) {
+    // Mirrors kit-info: any blocking flag locks every status. This is the ONLY thing enforcing it for
+    // the scanner — `updateKits` applies the status server-side with no sub-status validation
+    // (techaid-server KitMutations.kt). Moving a flagged device on can hide the only checkbox that
+    // would release it (#449).
+    if (hasBlockingFlag(kit.subStatus)) {
       this.banner.set({
         kind: 'error',
         kicker: 'Blocked',
@@ -449,14 +436,6 @@ function isTypingTarget(el: HTMLElement): boolean {
 
 function describeKit(kit: ScannerKit): string {
   return [kit.make, kit.model].filter(Boolean).join(' ') || 'Unknown device';
-}
-
-function isBlockedByFlag(mode: ScannerMode, kit: ScannerKit): boolean {
-  if (!FLAG_BLOCKED_STATUSES.includes(mode.key)) {
-    return false;
-  }
-  const flags = kit.subStatus;
-  return !!flags && BLOCKING_FLAGS.some(flag => !!flags[flag]);
 }
 
 function formatTime(at: Date): string {
