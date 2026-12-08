@@ -184,12 +184,43 @@ jobs:
               target_url: `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`,
             });
 
+  # The Playwright container tag is derived from package-lock.json AS OF THE DEPLOYED COMMIT (the
+  # jobs below test that commit, so its lockfile decides the image), so a Dependabot bump of
+  # @playwright/test needs no hand-edit of this file. It only reads a blob with `git show` and runs
+  # none of the repo's code, so it needs no ancestry check (the verify jobs still do their own).
+  playwright-version:
+    needs: deploy
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.lock.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: dev
+          fetch-depth: 0
+          sparse-checkout: package-lock.json
+          sparse-checkout-cone-mode: false
+
+      - name: Read the locked @playwright/test version at the deployed commit
+        id: lock
+        env:
+          DEPLOYED_SHA: ${{ needs.deploy.outputs.deployed_sha }}
+        run: |
+          VERSION=$(git show "$DEPLOYED_SHA:package-lock.json" | jq -r '.packages["node_modules/@playwright/test"].version')
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Could not read an x.y.z @playwright/test version from package-lock.json at $DEPLOYED_SHA (got '$VERSION')."
+            exit 1
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
   # Full @mocked Playwright suite against the DEPLOYED UAT site (the PR gate only runs a subset;
   # see ci.yml). Runs the real CSP and the real built bundle, unlike the local dev server. A
   # failure here never rolls UAT back and never turns the deploy job red: it flags the commit via
   # the `uat-verify` status, which deploy-prod.yml requires to be `success`.
   uat-verify:
-    needs: deploy
+    needs: [deploy, playwright-version]
     runs-on: ubuntu-latest
     # The `uat` environment (deployment branch policy: dev only) holds UAT_EDGE_KEY, the value of
     # the x-cta-ci-key header that Cloudflare WAF custom rule 2 accepts in place of an allow-listed
@@ -213,13 +244,13 @@ jobs:
       fail-fast: false
       matrix:
         shard: [1, 2, 3]
-    # NOTE: this image pin and PLAYWRIGHT_IMAGE_VERSION must be bumped TOGETHER with the identical
-    # pin in ci.yml (e2e-mocked job) whenever @playwright/test is bumped; the first step enforces it.
+    # The image tag and PLAYWRIGHT_IMAGE_VERSION come from job `playwright-version` (package-lock.json
+    # at the deployed commit); nothing to hand-bump. The first step below is a backstop.
     container:
-      image: mcr.microsoft.com/playwright:v1.65.2-noble
+      image: mcr.microsoft.com/playwright:v${{ needs.playwright-version.outputs.version }}-noble
       options: --ipc=host
     env:
-      PLAYWRIGHT_IMAGE_VERSION: '1.65.2'
+      PLAYWRIGHT_IMAGE_VERSION: ${{ needs.playwright-version.outputs.version }}
       DEPLOYED_SHA: ${{ needs.deploy.outputs.deployed_sha }}
     steps:
       # Tests must match the build under test, not whatever dev is now.
@@ -286,7 +317,7 @@ jobs:
         run: |
           LOCKED=$(node -p "require('./node_modules/@playwright/test/package.json').version")
           if [ "$LOCKED" != "$PLAYWRIGHT_IMAGE_VERSION" ]; then
-            echo "::error::@playwright/test is $LOCKED but the container is v$PLAYWRIGHT_IMAGE_VERSION. Bump the image tag and PLAYWRIGHT_IMAGE_VERSION in BOTH .github/workflows/ci.yml and .github/workflows/deploy-dev.yml."
+            echo "::error::@playwright/test is $LOCKED but the container is v$PLAYWRIGHT_IMAGE_VERSION. The playwright-version job should have derived the tag from package-lock.json; check that job."
             exit 1
           fi
 
@@ -319,7 +350,7 @@ jobs:
   # (challenge / bot rule), never the app. Same supersede/cancel behaviour as uat-verify; the
   # report job folds both results into one verdict.
   uat-verify-live:
-    needs: deploy
+    needs: [deploy, playwright-version]
     runs-on: ubuntu-latest
     # The `uat` environment (deployment branch policy: dev only) holds UAT_EDGE_KEY, the value of
     # the x-cta-ci-key header that Cloudflare WAF custom rule 2 accepts in place of an allow-listed
@@ -333,10 +364,10 @@ jobs:
       group: uat-verify-live
       cancel-in-progress: true
     container:
-      image: mcr.microsoft.com/playwright:v1.65.2-noble
+      image: mcr.microsoft.com/playwright:v${{ needs.playwright-version.outputs.version }}-noble
       options: --ipc=host
     env:
-      PLAYWRIGHT_IMAGE_VERSION: '1.65.2'
+      PLAYWRIGHT_IMAGE_VERSION: ${{ needs.playwright-version.outputs.version }}
       DEPLOYED_SHA: ${{ needs.deploy.outputs.deployed_sha }}
     steps:
       # Tests must match the build under test, not whatever dev is now.
@@ -396,7 +427,7 @@ jobs:
         run: |
           LOCKED=$(node -p "require('./node_modules/@playwright/test/package.json').version")
           if [ "$LOCKED" != "$PLAYWRIGHT_IMAGE_VERSION" ]; then
-            echo "::error::@playwright/test is $LOCKED but the container is v$PLAYWRIGHT_IMAGE_VERSION. Bump the image tag and PLAYWRIGHT_IMAGE_VERSION in BOTH .github/workflows/ci.yml and .github/workflows/deploy-dev.yml."
+            echo "::error::@playwright/test is $LOCKED but the container is v$PLAYWRIGHT_IMAGE_VERSION. The playwright-version job should have derived the tag from package-lock.json; check that job."
             exit 1
           fi
 
@@ -421,7 +452,7 @@ jobs:
   # (blob-report-m2m) is not merged into the HTML report. Once it has a few green runs, add it to
   # the report job's `needs`, to VERIFY_RESULT, and download its blob with the others.
   uat-verify-m2m:
-    needs: deploy
+    needs: [deploy, playwright-version]
     runs-on: ubuntu-latest
     # Informational (see the comment above): a failure here must not paint the whole deploy run red
     # while the `uat-verify` status, which is what gates prod, is green. Drop this when the job
@@ -439,10 +470,10 @@ jobs:
       group: uat-verify-m2m
       cancel-in-progress: true
     container:
-      image: mcr.microsoft.com/playwright:v1.65.2-noble
+      image: mcr.microsoft.com/playwright:v${{ needs.playwright-version.outputs.version }}-noble
       options: --ipc=host
     env:
-      PLAYWRIGHT_IMAGE_VERSION: '1.65.2'
+      PLAYWRIGHT_IMAGE_VERSION: ${{ needs.playwright-version.outputs.version }}
       DEPLOYED_SHA: ${{ needs.deploy.outputs.deployed_sha }}
     steps:
       # Tests must match the build under test, not whatever dev is now.
@@ -502,7 +533,7 @@ jobs:
         run: |
           LOCKED=$(node -p "require('./node_modules/@playwright/test/package.json').version")
           if [ "$LOCKED" != "$PLAYWRIGHT_IMAGE_VERSION" ]; then
-            echo "::error::@playwright/test is $LOCKED but the container is v$PLAYWRIGHT_IMAGE_VERSION. Bump the image tag and PLAYWRIGHT_IMAGE_VERSION in BOTH .github/workflows/ci.yml and .github/workflows/deploy-dev.yml."
+            echo "::error::@playwright/test is $LOCKED but the container is v$PLAYWRIGHT_IMAGE_VERSION. The playwright-version job should have derived the tag from package-lock.json; check that job."
             exit 1
           fi
 
