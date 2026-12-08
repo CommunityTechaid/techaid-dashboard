@@ -11,6 +11,11 @@
 #
 # Majors are ignored for Angular and TypeScript: an Angular major is a migration (ng update),
 # not a routine PR, and TypeScript is pinned to the range the Angular compiler supports.
+#
+# cooldown: 7 days on every ecosystem. A new release must be a week old before Dependabot proposes
+# it, which sidesteps most poisoned releases (they are usually pulled within days). Security
+# updates ignore cooldown, so urgent fixes still arrive at once. Hand installs by Claude Code are
+# held to the same rule by .claude/hooks/package-age-guard.mjs.
 version: 2
 updates:
   - package-ecosystem: npm
@@ -21,6 +26,8 @@ updates:
       time: "07:00"
       timezone: Europe/London
     target-branch: dev
+    cooldown:
+      default-days: 7  # supply-chain cooldown; security updates are exempt
     open-pull-requests-limit: 5
     labels:
       - dependencies
@@ -55,6 +62,8 @@ updates:
       interval: monthly
       timezone: Europe/London
     target-branch: dev
+    cooldown:
+      default-days: 7  # supply-chain cooldown; security updates are exempt
     open-pull-requests-limit: 3
     labels:
       - dependencies
