@@ -231,6 +231,17 @@
         <p class="mb-3">
             Updating <strong>{{selected.length}}</strong> selected device(s).
         </p>
+        @if (bulkFlaggedIds.length) {
+            <div class="alert alert-danger py-2" data-testid="bulk-flagged-skip">
+                <p class="mb-0">
+                    <i class="fas fa-lock me-1"></i>
+                    <strong>{{bulkFlaggedIds.length}} flagged device{{bulkFlaggedIds.length === 1 ? '' : 's'}}
+                    will be skipped</strong> (status is locked while a flag is ticked):
+                    {{bulkFlaggedIds.join(', ')}}.
+                    Clear the flag on the device record first.
+                </p>
+            </div>
+        }
         @if (bulkStatusBreakdown.length > 1) {
             <div class="alert alert-warning py-2" data-testid="bulk-mixed-status">
                 <p class="mb-2">
@@ -257,7 +268,7 @@
     </div>
     <div class="modal-footer">
         <button type="button" class="btn btn-light btn-sm" (click)="c('Close click')">CANCEL</button>
-        <button [disabled]="bulkUpdateForm.invalid" type="button" class="btn btn-warning btn-sm"
+        <button [disabled]="bulkUpdateForm.invalid || bulkFlaggedIds.length === selected.length" type="button" class="btn btn-warning btn-sm"
             (click)="bulkUpdate(bulkUpdateForm.value, c)">
             UPDATE
         </button>
