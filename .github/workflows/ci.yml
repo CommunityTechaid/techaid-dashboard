@@ -123,10 +123,10 @@ jobs:
     # One runner is enough: ~20 tests, ~30 s of test time on 2 workers; set-up dominates.
     # Same Playwright image and version check as the full suite below (see the comments there).
     container:
-      image: mcr.microsoft.com/playwright:v1.65.1-noble
+      image: mcr.microsoft.com/playwright:v1.65.2-noble
       options: --ipc=host
     env:
-      PLAYWRIGHT_IMAGE_VERSION: '1.65.1'
+      PLAYWRIGHT_IMAGE_VERSION: '1.65.2'
     steps:
       - uses: actions/checkout@v4
 
@@ -209,10 +209,10 @@ jobs:
     # The tag MUST match @playwright/test in package-lock.json; the first step below enforces it.
     # When Dependabot bumps @playwright/test, bump this tag in the same PR.
     container:
-      image: mcr.microsoft.com/playwright:v1.65.1-noble
+      image: mcr.microsoft.com/playwright:v1.65.2-noble
       options: --ipc=host
     env:
-      PLAYWRIGHT_IMAGE_VERSION: '1.65.1'
+      PLAYWRIGHT_IMAGE_VERSION: '1.65.2'
     steps:
       - uses: actions/checkout@v4
 

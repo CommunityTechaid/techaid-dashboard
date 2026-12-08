@@ -216,10 +216,10 @@ jobs:
     # NOTE: this image pin and PLAYWRIGHT_IMAGE_VERSION must be bumped TOGETHER with the identical
     # pin in ci.yml (e2e-mocked job) whenever @playwright/test is bumped; the first step enforces it.
     container:
-      image: mcr.microsoft.com/playwright:v1.65.1-noble
+      image: mcr.microsoft.com/playwright:v1.65.2-noble
       options: --ipc=host
     env:
-      PLAYWRIGHT_IMAGE_VERSION: '1.65.1'
+      PLAYWRIGHT_IMAGE_VERSION: '1.65.2'
       DEPLOYED_SHA: ${{ needs.deploy.outputs.deployed_sha }}
     steps:
       # Tests must match the build under test, not whatever dev is now.
@@ -333,10 +333,10 @@ jobs:
       group: uat-verify-live
       cancel-in-progress: true
     container:
-      image: mcr.microsoft.com/playwright:v1.65.1-noble
+      image: mcr.microsoft.com/playwright:v1.65.2-noble
       options: --ipc=host
     env:
-      PLAYWRIGHT_IMAGE_VERSION: '1.65.1'
+      PLAYWRIGHT_IMAGE_VERSION: '1.65.2'
       DEPLOYED_SHA: ${{ needs.deploy.outputs.deployed_sha }}
     steps:
       # Tests must match the build under test, not whatever dev is now.
@@ -439,10 +439,10 @@ jobs:
       group: uat-verify-m2m
       cancel-in-progress: true
     container:
-      image: mcr.microsoft.com/playwright:v1.65.1-noble
+      image: mcr.microsoft.com/playwright:v1.65.2-noble
       options: --ipc=host
     env:
-      PLAYWRIGHT_IMAGE_VERSION: '1.65.1'
+      PLAYWRIGHT_IMAGE_VERSION: '1.65.2'
       DEPLOYED_SHA: ${{ needs.deploy.outputs.deployed_sha }}
     steps:
       # Tests must match the build under test, not whatever dev is now.
