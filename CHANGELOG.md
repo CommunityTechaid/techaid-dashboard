@@ -9,6 +9,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 section is cut from `[Unreleased]` each time `master` advances after a
 successful production deploy (see "Release Workflow" in `CLAUDE.md`).
 
+## [2.7.0](https://github.com/CommunityTechaid/techaid-dashboard/compare/v2.6.0...v2.7.0) (2026-12-08)
+
+
+### Features
+
+* **hosting:** serve the dashboard only through Cloudflare ([#460](https://github.com/CommunityTechaid/techaid-dashboard/issues/460)) ([1ee0801](https://github.com/CommunityTechaid/techaid-dashboard/commit/1ee0801b868cf1062647c4b51e8395df4ab22ed4))
+
+
+### Bug Fixes
+
+* flagged devices can't be moved by scanner/bulk update; ticked flags can always be released ([#449](https://github.com/CommunityTechaid/techaid-dashboard/issues/449)) ([#458](https://github.com/CommunityTechaid/techaid-dashboard/issues/458)) ([5720aa6](https://github.com/CommunityTechaid/techaid-dashboard/commit/5720aa6df3214f8b9f858a4e5657d5c1637c4169))
+* **hooks:** package-age-guard ignores heredocs, quoted text and prose ([#467](https://github.com/CommunityTechaid/techaid-dashboard/issues/467)) ([778b31a](https://github.com/CommunityTechaid/techaid-dashboard/commit/778b31a7a962659079fb82730202fc001e7e17c6))
+
 ## [2.6.0](https://github.com/CommunityTechaid/techaid-dashboard/compare/v2.5.0...v2.6.0) (2026-12-04)
 
 
