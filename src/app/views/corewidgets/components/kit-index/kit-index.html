@@ -234,7 +234,7 @@
         @if (bulkFlaggedIds.length) {
             <div class="alert alert-danger py-2" data-testid="bulk-flagged-skip">
                 <p class="mb-0">
-                    <i class="fas fa-lock me-1"></i>
+                    <i class="fas fa-exclamation-triangle me-1"></i>
                     <strong>{{bulkFlaggedIds.length}} flagged device{{bulkFlaggedIds.length === 1 ? '' : 's'}}
                     will be skipped</strong> (status is locked while a flag is ticked):
                     {{bulkFlaggedIds.join(', ')}}.
