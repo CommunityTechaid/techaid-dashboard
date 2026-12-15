@@ -1,0 +1,45 @@
+<div class="card shadow mb-4 mt-1">
+  <div class="card-header py-3">
+    <h6 class="m-0 fw-bold text-primary">{{ strategy.title }}</h6>
+  </div>
+  <div class="card-body">
+    <p class="small text-muted">{{ strategy.intro }}</p>
+    @if (error) {
+      <div class="cta-alert cta-alert-danger" role="alert" [attr.data-testid]="strategy.testIdPrefix + '-error'">
+        <i class="fas fa-exclamation-triangle" aria-hidden="true"></i>
+        <div><p>The history could not be loaded: {{ error }}</p></div>
+      </div>
+    } @else if (rows === null) {
+      <div class="text-muted">Loading…</div>
+    } @else {
+      <div class="table-responsive">
+        <table class="table table-striped table-bordered table-md" [attr.data-testid]="strategy.testIdPrefix">
+          <thead>
+            <tr>
+              <th>When</th>
+              <th>Who</th>
+              <th>What changed</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (row of rows; track row.id) {
+              <tr [attr.data-testid]="strategy.testIdPrefix + '-row'">
+                <td>{{ row.when | date:'medium' }}</td>
+                <td>{{ row.who }}</td>
+                <td [attr.data-testid]="strategy.testIdPrefix + '-changes'">
+                  @for (change of row.changes; track change) {
+                    <div>{{ change }}</div>
+                  }
+                </td>
+              </tr>
+            } @empty {
+              <tr>
+                <td colspan="3" class="text-muted">No history recorded.</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+  </div>
+</div>

@@ -80,6 +80,14 @@
       </div>
     </ng-template>
   </li>
+  @if (model?.id && canViewAudit(donorAudit, user()?.authorities)) {
+    <li ngbNavItem="history">
+      <a ngbNavLink data-testid="donor-history-tab">History</a>
+      <ng-template ngbNavContent>
+        <entity-audit [strategy]="donorAudit" [entityId]="model.id" [version]="model.updatedAt"></entity-audit>
+      </ng-template>
+    </li>
+  }
 </ul>
 <div [ngbNavOutlet]="nav"></div>
 </div>
