@@ -19,6 +19,7 @@ import { User } from '@app/state/user/user.state';
 import { DeviceRequestComponent } from '../device-request-component/device-request-component.component';
 import { KitAuditComponent } from '../kit-audit-component/kit-audit-component.component';
 import { toastError, toastWarning } from '@app/shared/utils/error-toast';
+import { FeatureFlagService } from '@app/shared/services/feature-flag.service';
 
 export const KIT_STATUS = {
   'DONATION_NEW': 'New device registered',
@@ -80,6 +81,36 @@ export function flagLockText(subStatus): string {
   const names = BLOCKING_FLAG_NAMES.filter(([key]) => subStatus?.[key]).map(([, name]) => `'${name}'`);
   const list = names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
   return names.length === 1 ? `the ${list} flag is ticked.` : `the ${list} flags are ticked.`;
+}
+
+// Low-battery status lock (#232): mirrors techaid-server BatteryHealthGuardService.
+// Only these device types are checked, and only these statuses are locked.
+export const BATTERY_LOCK_TYPES = ['LAPTOP', 'TABLET', 'SMARTPHONE'];
+export const BATTERY_LOCKED_STATUSES = ['ALLOCATION_READY', 'ALLOCATION_QC_COMPLETED', 'ALLOCATION_DELIVERY_ARRANGED'];
+
+// KIT_STATUS_LABELS with the low-battery statuses disabled. Built once, so the form gets the same array each time.
+const KIT_STATUS_LABELS_BATTERY_LOCKED = KIT_STATUS_LABELS.map(o =>
+  BATTERY_LOCKED_STATUSES.includes(o.value) ? {...o, disabled: true} : o);
+
+// True when the battery is low on a device type the rule checks. Empty counts as low too:
+// null > 50 and '' > 50 are both false.
+function isBatteryLow(model): boolean {
+  return BATTERY_LOCK_TYPES.includes(model?.type) && !(model?.batteryHealth > BATTERY_HEALTH_OK_ABOVE);
+}
+
+// The note under the status, in the server's own wording. It only says "Status locked" when the
+// battery-health-enforcement flag is on, i.e. when the statuses really are locked (#418 review).
+// The reading goes into HTML, so it's turned into a number first: nothing typed can get through.
+function batteryNote(model, enforced: boolean): string {
+  const h = model?.batteryHealth;
+  const n = h === null || h === undefined || h === '' ? NaN : Number(h);
+  const reading = Number.isFinite(n) ? `${n}%` : 'no reading';
+  const prefix = enforced ? 'Status locked:' : 'Low battery:';
+  return `
+    <div class="alert alert-warning mt-2 p-2" role="alert">
+      <small><strong>${prefix}</strong> Battery health too low (${reading}), please see guide for next steps</small>
+    </div>
+  `;
 }
 
 const QUERY_ENTITY = gql`
@@ -288,8 +319,10 @@ export class KitInfoComponent implements OnInit, OnDestroy {
   // model is written from Apollo/router callbacks and feeds formly-form, so it stays a plain field:
   // mark for check so the view repaints without zone.js (#115).
   private readonly cdr = inject(ChangeDetectorRef);
+  private readonly featureFlags = inject(FeatureFlagService);
   form: UntypedFormGroup = new UntypedFormGroup({});
-  options: FormlyFormOptions = {};
+  // batteryEnforced mirrors the battery-health-enforcement flag; false until it's read (#418 review).
+  options: FormlyFormOptions = { formState: { batteryEnforced: false } };
   model: any = {};
   deviceModel = {};
   // A signal: written from the same Apollo callbacks as model (#115).
@@ -370,6 +403,10 @@ export class KitInfoComponent implements OnInit, OnDestroy {
         const s = model?.subStatus || {};
         return !!(s.needsFurtherInvestigation || s.needsSparePart || s.installationOfOSFailed || s.wipeFailed || s.lockedToUser);
       },
+      // Low-battery lock (#232): only the 3 statuses, separate from the sub-status lock above.
+      // Only while the server enforces it (battery-health-enforcement on), so the form is never stricter.
+      'templateOptions.options': (model, formState) =>
+        isBatteryLow(model) && formState?.batteryEnforced ? KIT_STATUS_LABELS_BATTERY_LOCKED : KIT_STATUS_LABELS,
       'validation.show': (model) => !!model?.showErrorState
     }
   }
@@ -581,6 +618,13 @@ export class KitInfoComponent implements OnInit, OnDestroy {
                 const s = model?.subStatus || {};
                 return !(s.needsFurtherInvestigation || s.needsSparePart || s.installationOfOSFailed || s.wipeFailed || s.lockedToUser);
               }
+            },
+            {
+              template: '',
+              expressionProperties: {
+                template: (model, formState) => batteryNote(model, !!formState?.batteryEnforced),
+              },
+              hideExpression: (model) => !isBatteryLow(model)
             }
           ]
         },
@@ -956,6 +1000,13 @@ export class KitInfoComponent implements OnInit, OnDestroy {
 
 
   ngOnInit() {
+    // Lock the low-battery statuses only while the server enforces it (#418 review). A flag that
+    // can't be read comes back off, so the form warns but doesn't lock; the server still decides.
+    this.featureFlags.isEnabled('battery-health-enforcement').subscribe(enabled => {
+      this.options.formState.batteryEnforced = enabled;
+      this.cdr.markForCheck();
+    });
+
     const donorRef = this.apollo
       .watchQuery({
         query: AUTOCOMPLETE_DONORS,
