@@ -17,8 +17,8 @@
  *
  * How: `assets/env.js` is stubbed to set a connection string whose IngestionEndpoint is a
  * hostname covered by the CSP's `https://*.in.applicationinsights.azure.com`, and that host is
- * stubbed with page.route, as is the SDK's CDN config fetch (js.monitor.azure.com), so nothing
- * leaves the machine.
+ * stubbed with page.route, as is anything else Azure-side, so nothing leaves the machine. The app
+ * opts out of the SDK's remote config fetch (js.monitor.azure.com); a test pins that (#471).
  *
  * @mocked — GraphQL, Auth0 and the Azure endpoints are stubbed; no token needed.
  */
@@ -139,6 +139,27 @@ test.describe('Application Insights lazy load @mocked', () => {
 
     expect(pageViews.filter(u => u === '/e2e-ai-landing'), 'landing page tracked exactly once').toHaveLength(1);
     expect(new Set(roles), 'every envelope carries the dashboard role name').toEqual(new Set(['techaid-dashboard']));
+  });
+
+  // Issue #471: the SDK downloads Microsoft's remote config (js.monitor.azure.com) on load and obeys
+  // it. On 2026-12-14 Microsoft added a `stats.cfgUrl` to that file, the SDK started calling
+  // eu-data.stats.monitor.azure.com, and our CSP blocked it on every page load in UAT and prod. The
+  // app opts out of the remote config so Microsoft cannot switch on new SDK behaviour remotely.
+  test('the SDK never fetches Microsoft remote config or SDK stats', async ({ page }) => {
+    test.setTimeout(120_000);
+    const microsoftRequests: string[] = [];
+    page.on('request', r => {
+      if (/^https:\/\/([^/]*\.)?(js|stats)\.monitor\.azure\.com\//.test(r.url())) microsoftRequests.push(r.url());
+    });
+    const { pageViews } = await setUp(page, CONNECTION_STRING);
+
+    await page.goto('/e2e-ai-landing');
+    await expect(page.getByText('App Insights landing page')).toBeVisible({ timeout: 30_000 });
+    // A flushed page view proves the SDK loaded and initialised, so any config fetch has had its chance.
+    await expect.poll(() => pageViews, { timeout: 45_000, intervals: [1_000] })
+      .toContain('/e2e-ai-landing');
+
+    expect(microsoftRequests, 'requests to Microsoft remote config / SDK stats hosts').toEqual([]);
   });
 
   test('without a connection string the SDK is never fetched @smoke', async ({ page }) => {

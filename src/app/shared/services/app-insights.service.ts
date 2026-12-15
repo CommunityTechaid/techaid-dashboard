@@ -66,7 +66,15 @@ export class AppInsightsService {
     try {
       const { ApplicationInsights } = await import('@microsoft/applicationinsights-web');
       const ai = new ApplicationInsights({
-        config: { connectionString, enableAutoRouteTracking: false }
+        config: {
+          connectionString,
+          enableAutoRouteTracking: false,
+          // Don't download Microsoft's remote SDK config (js.monitor.azure.com). The SDK obeys it,
+          // so Microsoft can switch on new behaviour in our app: on 2026-12-14 it turned on SDK
+          // stats calls to *.stats.monitor.azure.com, which our CSP blocks (#471). blkCdnCfg is the
+          // CfgSync plugin's switch that skips the fetch.
+          extensionConfig: { AppInsightsCfgSyncPlugin: { blkCdnCfg: true } }
+        }
       });
       ai.loadAppInsights();
       // Label browser rows (`AppRoleName` in Log Analytics): production shares its resource with
