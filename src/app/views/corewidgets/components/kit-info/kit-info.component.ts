@@ -66,6 +66,22 @@ export const KIT_STATUS_LABELS_WITH_DISABLED = [
 // Shared with the low-battery status lock (#232, techaid-server#264) so they can't drift apart.
 export const BATTERY_HEALTH_OK_ABOVE = 50;
 
+// The blocking sub-status flags, in the form's order, with the names their checkboxes show (#448).
+const BLOCKING_FLAG_NAMES: [string, string][] = [
+  ['lockedToUser', 'Locked to user'],
+  ['wipeFailed', 'Device wipe failed'],
+  ['installationOfOSFailed', 'OS Installation failed'],
+  ['needsFurtherInvestigation', 'Needs further investigation'],
+  ['needsSparePart', 'Needs spare part'],
+];
+
+/** "the 'A' flag is ticked" / "the 'A' and 'B' flags are ticked" / "the 'A', 'B' and 'C' flags are ticked". */
+export function flagLockText(subStatus): string {
+  const names = BLOCKING_FLAG_NAMES.filter(([key]) => subStatus?.[key]).map(([, name]) => `'${name}'`);
+  const list = names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+  return names.length === 1 ? `the ${list} flag is ticked.` : `the ${list} flags are ticked.`;
+}
+
 const QUERY_ENTITY = gql`
 query findKit($id: Long) {
   kit(where: {
@@ -552,11 +568,15 @@ export class KitInfoComponent implements OnInit, OnDestroy {
           fieldGroup: [
             this.statusField,
             {
-              template: `
-                <div class="alert alert-warning mt-2 p-2" role="alert">
-                  <small><strong>Status locked:</strong> Status changes are disabled while one or more flags are enabled (Device wipe failed, OS Installation failed, Needs further investigation, or Needs spare part).</small>
-                </div>
-              `,
+              template: '',
+              expressionProperties: {
+                // Names only the ticked flags (#448). The names are fixed strings, never user input.
+                template: (model) => `
+                  <div class="alert alert-warning mt-2 p-2" role="alert">
+                    <small><strong>Status locked:</strong> Status changes are disabled while ${flagLockText(model?.subStatus)}</small>
+                  </div>
+                `,
+              },
               hideExpression: (model) => {
                 const s = model?.subStatus || {};
                 return !(s.needsFurtherInvestigation || s.needsSparePart || s.installationOfOSFailed || s.wipeFailed || s.lockedToUser);
