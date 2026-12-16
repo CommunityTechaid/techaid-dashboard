@@ -65,7 +65,8 @@ function noteText(enforced: boolean, battery: number | null): string {
   return `${enforced ? 'Status locked:' : 'Low battery:'} Battery health too low (${reading}), please see guide for next steps`;
 }
 
-type Flag = boolean | 'unreadable';
+// A Promise means the flag answer is held until the test resolves it (late-flag case).
+type Flag = boolean | 'unreadable' | Promise<boolean>;
 
 // Mocks the API and opens the kit form for a device of this type and battery reading.
 async function openKit(page: Page, type: string, batteryHealth: number | null, flag: Flag) {
@@ -75,7 +76,7 @@ async function openKit(page: Page, type: string, batteryHealth: number | null, f
     if (body.includes('buildInfo')) return json({ data: { buildInfo: { version: 't', commit: 'c', time: '2026-01-01T00:00:00Z' } } });
     if (body.includes('featureFlagsPublic')) {
       if (flag === 'unreadable') return route.fulfill({ status: 500, body: 'flags unavailable' });
-      return json({ data: { featureFlagsPublic: [{ key: 'battery-health-enforcement', enabled: flag }] } });
+      return json({ data: { featureFlagsPublic: [{ key: 'battery-health-enforcement', enabled: await flag }] } });
     }
     if (body.includes('findKit')) return json({ data: { kit: { ...KIT, type, batteryHealth } } });
     return json({ data: { donorsConnection: { content: [] }, deviceRequestsConnection: { content: [] } } });
@@ -145,5 +146,21 @@ test.describe('kit-info battery status lock (#232) @mocked', () => {
 
     await expect.poll(() => disabledStatuses(page), { timeout: 5_000 }).toEqual([]);
     await expect(note(page)).toHaveCount(0);
+  });
+
+  test('flag ON arriving after the kit has rendered still locks the statuses', async ({ page }) => {
+    // Hold the flag answer until the form is on screen, so the lock has to be applied late.
+    let releaseFlag!: (enabled: boolean) => void;
+    const flag = new Promise<boolean>(resolve => { releaseFlag = resolve; });
+    await openKit(page, 'LAPTOP', 40, flag);
+
+    // Before the flag arrives the form behaves as flag OFF: warning only, nothing locked.
+    await expect(note(page)).toHaveText(noteText(false, 40), { timeout: 10_000 });
+    await expect.poll(() => disabledStatuses(page), { timeout: 5_000 }).toEqual([]);
+
+    releaseFlag(true);
+
+    await expect.poll(() => disabledStatuses(page), { timeout: 5_000 }).toEqual(LOCKED);
+    await expect(note(page)).toHaveText(noteText(true, 40));
   });
 });
