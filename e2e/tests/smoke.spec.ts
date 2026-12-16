@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { allowCorsPreflight } from '../helpers/cors-preflight';
 
 /**
  * Smoke tests: verify the app loads and the user is authenticated.
@@ -6,6 +7,10 @@ import { test, expect } from '@playwright/test';
  * using the dev server started with `ng serve --configuration uat`.
  */
 test.describe('Smoke', () => {
+  test.beforeEach(async ({ page }) => {
+    await allowCorsPreflight(page);
+  });
+
   test('app loads and shows dashboard @uat-m2m', async ({ page }) => {
     const consoleErrors: string[] = [];
     page.on('console', msg => {

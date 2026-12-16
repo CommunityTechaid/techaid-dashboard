@@ -19,6 +19,7 @@
  * CI: @uat-m2m, deploy-dev.yml job `uat-verify-m2m`.
  */
 import { test, expect } from '@playwright/test';
+import { allowCorsPreflight } from '../helpers/cors-preflight';
 import { getBearerToken, UatGraphQLClient } from '../helpers/graphql';
 
 interface Claims {
@@ -84,6 +85,10 @@ const GATES: Gate[] = [
 
 test.describe('audit history is admin-only, in the dashboard and the API @uat-m2m', () => {
   test.skip(problem !== null, problem ?? '');
+
+  test.beforeEach(async ({ page }) => {
+    await allowCorsPreflight(page);
+  });
 
   let uat: UatGraphQLClient;
   test.beforeAll(async () => {
