@@ -9,6 +9,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 section is cut from `[Unreleased]` each time `master` advances after a
 successful production deploy (see "Release Workflow" in `CLAUDE.md`).
 
+## [2.7.0](https://github.com/CommunityTechaid/techaid-dashboard/compare/v2.6.0...v2.7.0) (2026-12-16)
+
+
+### Features
+
+* History tab on the referee and donor pages ([#234](https://github.com/CommunityTechaid/techaid-dashboard/issues/234)) ([#473](https://github.com/CommunityTechaid/techaid-dashboard/issues/473)) ([3512dff](https://github.com/CommunityTechaid/techaid-dashboard/commit/3512dff04078a9073a61ee59f13cb240dc05fda4))
+* **hosting:** serve the dashboard only through Cloudflare ([#460](https://github.com/CommunityTechaid/techaid-dashboard/issues/460)) ([1ee0801](https://github.com/CommunityTechaid/techaid-dashboard/commit/1ee0801b868cf1062647c4b51e8395df4ab22ed4))
+* lock allocation statuses on low battery health ([#232](https://github.com/CommunityTechaid/techaid-dashboard/issues/232)) ([#418](https://github.com/CommunityTechaid/techaid-dashboard/issues/418)) ([a803f7d](https://github.com/CommunityTechaid/techaid-dashboard/commit/a803f7dbbb2c36942796945ef813046e39df149d))
+* the "Status locked" banner names the flags that are ticked ([#448](https://github.com/CommunityTechaid/techaid-dashboard/issues/448)) ([96f6086](https://github.com/CommunityTechaid/techaid-dashboard/commit/96f6086d88e42cd75a46f1d0be4766b8180505fe))
+
+
+### Bug Fixes
+
+* **csp:** drop js.monitor.azure.com from connect-src ([#474](https://github.com/CommunityTechaid/techaid-dashboard/issues/474)) ([48f274c](https://github.com/CommunityTechaid/techaid-dashboard/commit/48f274c0368159eab90173a4f2b2d239fa9ad785))
+* **e2e:** keep CORS preflights off the wire in [@uat-m2m](https://github.com/uat-m2m) browser specs ([#477](https://github.com/CommunityTechaid/techaid-dashboard/issues/477)) ([b96dc2e](https://github.com/CommunityTechaid/techaid-dashboard/commit/b96dc2ec3a853536ff32edf8dd6c097f9af8a2fc)), closes [#475](https://github.com/CommunityTechaid/techaid-dashboard/issues/475)
+* flagged devices can't be moved by scanner/bulk update; ticked flags can always be released ([#449](https://github.com/CommunityTechaid/techaid-dashboard/issues/449)) ([#458](https://github.com/CommunityTechaid/techaid-dashboard/issues/458)) ([5720aa6](https://github.com/CommunityTechaid/techaid-dashboard/commit/5720aa6df3214f8b9f858a4e5657d5c1637c4169))
+* **hooks:** package-age-guard ignores heredocs, quoted text and prose ([#467](https://github.com/CommunityTechaid/techaid-dashboard/issues/467)) ([778b31a](https://github.com/CommunityTechaid/techaid-dashboard/commit/778b31a7a962659079fb82730202fc001e7e17c6))
+* stop the App Insights SDK fetching Microsoft's remote config ([#471](https://github.com/CommunityTechaid/techaid-dashboard/issues/471)) ([#472](https://github.com/CommunityTechaid/techaid-dashboard/issues/472)) ([9153b32](https://github.com/CommunityTechaid/techaid-dashboard/commit/9153b328b0f49ca5b2ad57ea583d064172aa41df))
+
 ## [2.6.0](https://github.com/CommunityTechaid/techaid-dashboard/compare/v2.5.0...v2.6.0) (2026-12-04)
 
 
