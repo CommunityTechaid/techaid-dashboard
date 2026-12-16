@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { allowCorsPreflight } from '../helpers/cors-preflight';
 
 /**
  * Navigation tests: verify main sections load without errors.
@@ -7,6 +8,10 @@ import { test, expect } from '@playwright/test';
  * rather than specific row counts.
  */
 test.describe('Navigation', () => {
+  test.beforeEach(async ({ page }) => {
+    await allowCorsPreflight(page);
+  });
+
   test('dashboard loads @uat-m2m', async ({ page }) => {
     await page.goto('/dashboard');
     await expect(page.locator('app-root')).toBeVisible();

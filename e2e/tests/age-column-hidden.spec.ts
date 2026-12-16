@@ -1,10 +1,15 @@
 import { test, expect } from '@playwright/test';
+import { allowCorsPreflight } from '../helpers/cors-preflight';
 
 /**
  * Regression test: the "Age" column must NOT appear in the device table headers.
  * Covers kit-index (/dashboard/devices).
  */
 test.describe('Age column removed from device tables', () => {
+  test.beforeEach(async ({ page }) => {
+    await allowCorsPreflight(page);
+  });
+
   test('devices list does not show Age column header @uat-m2m', async ({ page }) => {
     await page.goto('/dashboard/devices');
     await expect(page).not.toHaveURL(/auth0\.com/);
