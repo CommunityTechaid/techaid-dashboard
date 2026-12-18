@@ -15,6 +15,9 @@
 const ALLOWED_ORIGINS = [
   'https://app.communitytechaid.org.uk',
   'https://app-testing.communitytechaid.org.uk',
+  // The standalone public request app (techaid-dashboard-public): its address fields use this proxy.
+  'https://request.communitytechaid.org.uk',
+  'https://request-testing.communitytechaid.org.uk',
   'http://localhost:4200', // ng serve / e2e dev server
 ];
 
