@@ -75,12 +75,10 @@ git push origin HEAD:refs/heads/main
 `HEAD` at that point is the `dev` commit that was just built and deployed to prod. This is a
 **plain push, not `--force`** — deliberately, so it only succeeds if `main` is strictly
 behind `HEAD` (i.e. an ancestor). If `main` has diverged for any reason, this step fails —
-see §4 for what that looks like and how to recover. Also note: **`deploy-prod.yml` has no
-GitHub environment approval gate** — unlike techaid-server's `promote.yml` (which pauses for a
-named reviewer), triggering this workflow deploys immediately. The "gate" here is entirely
-procedural: merging the release-please PR is the deliberate go/no-go moment (§2), and running
-this workflow afterward is the shipping motion. There is no machine-enforced pause between
-"I clicked Run workflow" and prod traffic serving the new build.
+see §4 for what that looks like and how to recover. Also note: `deploy-prod.yml` runs in the `production` GitHub environment, so each run
+**pauses for an approval** (required reviewers: Tony's two accounts) before the deploy
+job starts. Merging the release-please PR (§2) is still the deliberate go/no-go moment; the
+approval is a second, machine-enforced confirmation before prod traffic serves the new build.
 
 **Deploy tags vs release tags** — do not confuse the two tag families:
 
@@ -275,7 +273,7 @@ by any deploy workflow here) — don't go looking for it in `deploy-prod.yml` or
 - **Never create `v*` tags by hand** — release-please owns the tag/changelog/version mapping;
   a hand-made tag desyncs it with no clean way back.
 - **UAT deploys are cheap and automatic** (any push to `dev`) — treat them as disposable.
-  **Prod deploys are deliberate** (`workflow_dispatch`, no approval gate, immediate effect) —
+  **Prod deploys are deliberate** (`workflow_dispatch`, then an approval in the `production` environment) —
   treat every trigger of `deploy-prod.yml` as "this goes live now," because it does.
 - Don't skip §2's release-PR merge before deploying prod (§3: stale version stamp, tag lands
   on the wrong commit otherwise).
@@ -288,8 +286,8 @@ Authored 2026-07-19 against `dev` HEAD `40133b2`. Pipeline mechanics read in ful
 display verified against `src/environments/version.ts`, `src/app/app.component.ts`, and
 `src/app/app.component.html`. Tag history (`deploy/dev/*`, `deploy/prod/*`, `v*`) and the
 master/dev divergence figure (64 commits, as of 2026-07-19) read live via `git tag` / `git log
-origin/master..origin/dev`. The `deploy-prod.yml` "no rollback input" claim and "no environment
-approval gate" claim are both direct readings of that file — grep it yourself if it's been
+origin/master..origin/dev`. The `deploy-prod.yml` "no rollback input" claim is a direct reading of that file; the `production`
+environment is configured in repo settings — grep the file yourself if it's been
 edited since. Operational history (master reconcile, release-please PR-permission toggle,
 `Fixes #N` non-auto-close) is incident memory, not re-derivable from the repo alone.
 
