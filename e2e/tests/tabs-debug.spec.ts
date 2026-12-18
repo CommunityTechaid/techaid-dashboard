@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, uatEdgeHeaders } from '../helpers/uat-edge';
 import { readFileSync } from 'fs';
 import { resolve } from 'path';
 
@@ -24,7 +24,7 @@ async function registerInterceptor(page: import('@playwright/test').Page, label:
       console.log(`[${label}] Intercepting GraphQL POST`);
       const response = await route.fetch({
         url: 'https://api-testing.communitytechaid.org.uk/graphql',
-        headers: { ...safeHeaders, 'Authorization': `Bearer ${token}`, 'host': 'api-testing.communitytechaid.org.uk' },
+        headers: { ...uatEdgeHeaders(), ...safeHeaders, 'Authorization': `Bearer ${token}`, 'host': 'api-testing.communitytechaid.org.uk' },
       });
       console.log(`[${label}] Response: ${response.status()}`);
       await route.fulfill({ response });

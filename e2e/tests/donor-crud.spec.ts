@@ -41,7 +41,8 @@
  *
  * Not tagged @mocked: it needs the real UAT backend and a valid bearer token.
  */
-import { test, expect, Page } from '@playwright/test';
+import { Page } from '@playwright/test';
+import { test, expect, uatEdgeHeaders } from '../helpers/uat-edge';
 import { getBearerToken, UatGraphQLClient } from '../helpers/graphql';
 import { sampleName } from '../helpers/sample-data';
 
@@ -91,7 +92,7 @@ async function withAuthInterceptor(page: Page): Promise<void> {
       const response = await route.fetch({
         url: 'https://api-testing.communitytechaid.org.uk/graphql',
         headers: {
-          ...safeHeaders,
+          ...uatEdgeHeaders(), ...safeHeaders,
           Authorization: `Bearer ${token}`,
           host: 'api-testing.communitytechaid.org.uk',
         },

@@ -20,7 +20,7 @@
  *
  * @mocked — no network, no browser.
  */
-import { test, expect } from '@playwright/test';
+import { test, expect } from '../helpers/uat-edge';
 import { ApolloClient, ApolloLink, CombinedGraphQLErrors, InMemoryCache, gql } from '@apollo/client';
 import { ErrorLink } from '@apollo/client/link/error';
 import { Observable, of, throwError } from 'rxjs';

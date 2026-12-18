@@ -11,7 +11,7 @@
  *
  * HOW THIS WORKS WITHOUT CREDENTIALS: the SDK's own machinery runs for real — it generates the
  * state, nonce and PKCE challenge, writes the transaction, and verifies the id_token's claims
- * on the way back. Only the tenant's RESPONSES are stubbed: /authorize 302s straight back with
+ * on the way back. Only the tenant's RESPONSES are stubbed: /authorize sends the browser straight back with
  * a code echoing the SDK's state, and /oauth/token returns an id_token carrying the nonce the
  * SDK just generated.
  *
@@ -57,10 +57,13 @@ async function stubAuth0(page: Page): Promise<Tenant> {
     const callback = new URL(url.searchParams.get('redirect_uri') ?? '/');
     callback.searchParams.set('code', `e2e_code_${authorizeHits}`);
     callback.searchParams.set('state', state);
+    // A page that navigates, not a 302: the browser follows a redirect without consulting any
+    // route, so the request back to a UAT host would go out without the edge header
+    // (e2e/helpers/uat-edge.ts) and Cloudflare would block it. A navigation does pass the routes.
     await route.fulfill({
-      status: 302,
-      headers: { Location: callback.toString() },
-      body: '',
+      status: 200,
+      contentType: 'text/html',
+      body: `<!doctype html><script>location.replace(${JSON.stringify(callback.toString())});</script>`,
     });
   });
 
@@ -161,9 +164,9 @@ test.describe('Auth0 login callback through the guarded root @mocked', () => {
   test('landing on / logs in once and renders the dashboard', async ({ page, baseURL, browserName }) => {
     // Playwright's WebKit protocol implementation (WKRouteImpl.fulfill in
     // playwright-core) hard-rejects any route.fulfill() with a 3xx status —
-    // "Cannot fulfill with redirect status" — which is exactly how stubAuth0
-    // simulates Auth0's /authorize redirect. Chromium and Firefox's route
-    // implementations allow it. Tool limitation, not an app bug.
+    // "Cannot fulfill with redirect status" — which is how stubAuth0 used to
+    // simulate Auth0's /authorize redirect. It now serves a page that navigates
+    // instead, so this skip may no longer be needed; not yet checked on WebKit.
     test.skip(browserName === 'webkit', 'WebKit route.fulfill() cannot serve a redirect status (3xx) response — see WKRouteImpl.fulfill in playwright-core/lib/coreBundle.js');
     test.setTimeout(90_000);
     const tenant = await stubAuth0(page);

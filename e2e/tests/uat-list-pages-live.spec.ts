@@ -30,7 +30,8 @@
  * e2e/save-token.mjs):
  *   npx playwright test --config playwright.config.uat.ts uat-list-pages-live
  */
-import { test, expect, Page, Locator } from '@playwright/test';
+import { Page, Locator } from '@playwright/test';
+import { test, expect } from '../helpers/uat-edge';
 import { getBearerToken } from '../helpers/graphql';
 
 function uatTokenUnavailable(): string | null {
