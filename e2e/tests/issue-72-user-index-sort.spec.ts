@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, uatEdgeHeaders } from '../helpers/uat-edge';
 import { readFileSync } from 'fs';
 import { resolve } from 'path';
 
@@ -54,7 +54,7 @@ async function withAuthAndErrorCapture(
       const response = await route.fetch({
         url: 'https://api-testing.communitytechaid.org.uk/graphql',
         headers: {
-          ...safeHeaders,
+          ...uatEdgeHeaders(), ...safeHeaders,
           'Authorization': `Bearer ${token}`,
           'host': 'api-testing.communitytechaid.org.uk',
         },

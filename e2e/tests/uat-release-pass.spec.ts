@@ -25,7 +25,8 @@
  * Run against the deployed build (real CSP, production bundle):
  *   npx playwright test --config playwright.config.uat.ts uat-release-pass
  */
-import { test, expect, Page, Locator } from '@playwright/test';
+import { Page, Locator } from '@playwright/test';
+import { test, expect } from '../helpers/uat-edge';
 import { getBearerToken, UatGraphQLClient } from '../helpers/graphql';
 import { sampleEmail, sampleName } from '../helpers/sample-data';
 

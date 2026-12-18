@@ -8,7 +8,7 @@
  *
  * @mocked
  */
-import { test, expect } from '@playwright/test';
+import { test, expect } from '../helpers/uat-edge';
 import { readdirSync, readFileSync, statSync } from 'fs';
 import { join, resolve } from 'path';
 import { STAFF_PERMISSIONS } from '../helpers/auth0-cache';

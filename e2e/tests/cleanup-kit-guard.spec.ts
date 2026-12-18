@@ -6,7 +6,7 @@
  *
  * @mocked
  */
-import { test, expect } from '@playwright/test';
+import { test, expect } from '../helpers/uat-edge';
 import { execFileSync } from 'child_process';
 import { mkdtempSync, mkdirSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';

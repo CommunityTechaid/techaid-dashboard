@@ -1,4 +1,5 @@
-import { test, expect, Page, Locator } from '@playwright/test';
+import { Page, Locator } from '@playwright/test';
+import { test, expect, continueWithEdge } from '../helpers/uat-edge';
 import { readFileSync } from 'fs';
 import { resolve } from 'path';
 import { UatGraphQLClient } from '../helpers/graphql';
@@ -88,11 +89,11 @@ async function withReadOnlyAuthInterceptor(page: Page): Promise<void> {
       return;
     }
     if (body.includes('buildInfo')) {
-      await route.continue().catch(() => {});
+      await continueWithEdge(route).catch(() => {});
       return;
     }
     const headers = { ...route.request().headers(), Authorization: `Bearer ${token}` };
-    await route.continue({ headers }).catch(() => {});
+    await continueWithEdge(route, { headers }).catch(() => {});
   });
 }
 

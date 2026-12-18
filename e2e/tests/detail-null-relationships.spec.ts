@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, uatEdgeHeaders } from '../helpers/uat-edge';
 import { readFileSync } from 'fs';
 import { resolve } from 'path';
 
@@ -39,7 +39,7 @@ async function setup(page: import('@playwright/test').Page): Promise<{ nullDeref
       const { origin, 'sec-fetch-site': _a, 'sec-fetch-mode': _b, 'sec-fetch-dest': _c, ...h } = route.request().headers();
       const resp = await route.fetch({
         url: 'https://api-testing.communitytechaid.org.uk/graphql',
-        headers: { ...h, Authorization: `Bearer ${token}`, host: 'api-testing.communitytechaid.org.uk' },
+        headers: { ...uatEdgeHeaders(), ...h, Authorization: `Bearer ${token}`, host: 'api-testing.communitytechaid.org.uk' },
       });
       let body = await resp.text();
       try {

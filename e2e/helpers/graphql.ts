@@ -42,6 +42,7 @@
  * Never touch pre-existing UAT records.
  */
 import { APIRequestContext, request } from '@playwright/test';
+import { uatEdgeHeaders } from './uat-edge';
 import { readFileSync } from 'fs';
 import { resolve } from 'path';
 
@@ -306,9 +307,9 @@ export class UatGraphQLClient {
       extraHTTPHeaders: {
         Authorization: `Bearer ${token}`,
         'Content-Type': 'application/json',
-        // Cloudflare edge key (see playwright.config.uat.ts): without it GitHub's runners get a
+        // Cloudflare edge credentials (see uat-edge.ts): without them GitHub's runners get a
         // 403 from api-testing. Only ever sent to UAT_GRAPHQL_ENDPOINT.
-        ...(process.env.UAT_EDGE_KEY ? { 'x-cta-ci-key': process.env.UAT_EDGE_KEY } : {}),
+        ...uatEdgeHeaders(),
       },
     });
     return new UatGraphQLClient(ctx);
