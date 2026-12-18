@@ -19,6 +19,10 @@
  *   `uatEdgeHeaders()` into the headers of a forward that always targets the UAT API.
  * - API request contexts (`request`, `page.request`, `request.newContext`) don't go through routes
  *   either: pass `headers: uatEdgeHeaders()` on calls to the UAT API.
+ * - A redirect the browser follows never goes through any route either, so a stub must not answer
+ *   with a 3xx pointing at a UAT host: serve a page that navigates there instead (see
+ *   login-callback-guarded-root.spec.ts). Locally nothing shows the gap, because allow-listed IPs
+ *   pass without the header; only CI, which has none, gets Cloudflare's block page.
  */
 import { test as base, expect, type BrowserContext, type Route } from '@playwright/test';
 
