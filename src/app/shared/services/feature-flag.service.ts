@@ -7,6 +7,8 @@ import { ConfigService } from './config.service';
 import { Borough, supportedBoroughs as boroughsFor } from '../utils/boroughs';
 
 export const DELIVERY_BOOKING_FLAG = 'delivery-booking';
+/** On: the dashboard's public pages send visitors to the standalone public app (public-pages-moved.guard.ts). */
+export const PUBLIC_PAGES_MOVED_FLAG = 'public-pages-moved';
 
 /**
  * Update Scanner (bench scanning page). Unlike delivery-booking this flag
