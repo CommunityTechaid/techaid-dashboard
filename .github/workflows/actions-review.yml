@@ -1,0 +1,22 @@
+name: Quarterly actions review
+
+# Lists the third-party actions used across the CommunityTechaid repos and opens or updates
+# one tracking issue (see scripts/actions-review.sh). Uses only the gh CLI on the runner.
+on:
+  schedule:
+    - cron: "0 9 1 1,4,7,10 *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Review third-party actions
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/actions-review.sh

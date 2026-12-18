@@ -59,7 +59,9 @@ updates:
   - package-ecosystem: github-actions
     directory: "/"
     schedule:
-      interval: monthly
+      interval: weekly
+      day: monday
+      time: "07:00"
       timezone: Europe/London
     target-branch: dev
     cooldown:
@@ -69,6 +71,12 @@ updates:
       - dependencies
     commit-message:
       prefix: "chore(ci)"
+    groups:
+      # Third-party actions are pinned to commit SHAs (with a `# vX.Y.Z` comment);
+      # Dependabot rewrites both the SHA and the comment. One PR for all of them.
+      github-actions:
+        patterns:
+          - "*"
     ignore:
       # deploy-prod.yml deploys to production; an action major is a tracked change.
       - dependency-name: "*"
