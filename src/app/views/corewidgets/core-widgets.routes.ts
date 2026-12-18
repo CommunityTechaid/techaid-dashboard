@@ -3,6 +3,7 @@ import { provideStates } from '@ngxs/store';
 import { AuthGuard } from '@app/shared/services/auth.guard';
 import { requirePermission } from '@app/shared/services/permission.guard';
 import { deliveryBookingVisibleGuard } from '@app/shared/services/delivery-booking-visible.guard';
+import { publicPagesMovedGuard } from '@app/shared/services/public-pages-moved.guard';
 import { prepModeEnabledGuard } from './components/prep-mode/prep-mode-enabled.guard';
 import { updateScannerVisibleGuard } from './components/kit-scanner/update-scanner-visible.guard';
 import { formlyTypesGuard } from '@app/shared/modules/formly/formly-types.guard';
@@ -20,7 +21,7 @@ export const CORE_WIDGET_ROUTES: Routes = [
       // ---- Routes that never render a <formly-form> (no Formly types needed) ----
       // Public device-delivery booking page — no AuthGuard so members of the public can book without a login.
       // deliveryBookingVisibleGuard hides it on production until the delivery-booking feature flag is on.
-      { path: 'delivery-booking', loadComponent: () => import('./components/delivery-booking/delivery-booking.component').then(m => m.DeliveryBookingComponent), data: { title: 'Book a delivery' }, canActivate: [deliveryBookingVisibleGuard] },
+      { path: 'delivery-booking', loadComponent: () => import('./components/delivery-booking/delivery-booking.component').then(m => m.DeliveryBookingComponent), data: { title: 'Book a delivery' }, canActivate: [publicPagesMovedGuard, deliveryBookingVisibleGuard] },
       // PROTOTYPE: native equalities form (Typeform replacement study). Deliberately unlinked —
       // shared by URL only — and 404s on production. Public, like the request form it would sit in.
       { path: 'dashboard/admin-panel', loadComponent: () => import('./components/admin-panel/admin-panel.component').then(m => m.AdminPanelComponent), data: { title: 'Admin Panel' }, canActivate: [AuthGuard] },
@@ -48,7 +49,7 @@ export const CORE_WIDGET_ROUTES: Routes = [
         // AuthGuard's isLoading$ gate is what stops that callback from looping.
         { path: '', loadComponent: () => import('./components/dashboard-index/dashboard-index.component').then(m => m.DashboardIndexComponent), data: { title: '' }, canActivate: [AuthGuard] },
         { path: 'device-request-admin', loadComponent: () => import('./components/org-request/org-request').then(m => m.OrgRequestComponent), data: { title: 'Device Request' }, canActivate: [AuthGuard] },
-        { path: 'organisation-device-request', loadComponent: () => import('./components/org-request/org-request').then(m => m.OrgRequestComponent), data: { title: 'Device Request' } },
+        { path: 'organisation-device-request', loadComponent: () => import('./components/org-request/org-request').then(m => m.OrgRequestComponent), data: { title: 'Device Request' }, canActivate: [publicPagesMovedGuard] },
         { path: 'dashboard/devices', loadComponent: () => import('./components/kit-index/kit-index.component').then(m => m.KitIndexComponent), data: { title: 'Devices' }, canActivate: [AuthGuard] },
         { path: 'dashboard/devices/:kitId', loadComponent: () => import('./components/kit-info/kit-info.component').then(m => m.KitInfoComponent), canActivate: [AuthGuard] },
         { path: 'dashboard/donors', loadComponent: () => import('./components/donor-index/donor-index.component').then(m => m.DonorIndexComponent), data: { title: 'Donors' }, canActivate: [AuthGuard] },

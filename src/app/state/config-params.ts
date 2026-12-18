@@ -19,4 +19,6 @@ export interface ConfigParams {
      * (see shared/services/dev-tech-wildcard.ts). Never true in production.
      */
     dev_tech_wildcard?: boolean;
+    /** The standalone public request app (techaid-dashboard-public). public-pages-moved sends visitors there. */
+    public_app_url?: string;
 }
