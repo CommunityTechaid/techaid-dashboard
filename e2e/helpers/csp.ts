@@ -42,11 +42,17 @@ export const PRODUCTION_CSP = readProductionCsp();
  */
 const VIOLATION = /Content Security Policy|EvalError|unsafe-eval|\[Formly Error\] The (type|wrapper|validator) ".*" could not be found|NgxFormly:/i;
 
-/** Page documents only: no file extension, and never the GraphQL endpoint the specs stub. */
-const isDocumentUrl = (url: URL) => !url.pathname.includes('graphql') && !/\.[a-z0-9]+$/i.test(url.pathname);
+/**
+ * The app's own page documents only: same origin as baseURL, no file extension, and never the GraphQL
+ * endpoint the specs stub. A third-party frame is a document too, and given our frame-ancestors the
+ * real Turnstile iframe (challenges.cloudflare.com) then refuses to render inside our page, so a live
+ * booking through this fixture never gets a token. The deployed CSP only ever applies to our own files.
+ */
+export const isAppDocumentUrl = (url: URL, appOrigin: string) =>
+  url.origin === appOrigin && !url.pathname.includes('graphql') && !/\.[a-z0-9]+$/i.test(url.pathname);
 
-async function serveWithCsp(page: Page): Promise<void> {
-  await page.route(isDocumentUrl, async route => {
+async function serveWithCsp(page: Page, appOrigin: string): Promise<void> {
+  await page.route(url => isAppDocumentUrl(url, appOrigin), async route => {
     if (route.request().resourceType() !== 'document') {
       return route.fallback();
     }
@@ -62,7 +68,7 @@ export const test = base.extend<{ productionCsp: boolean; allowedCspViolations: 
   productionCsp: [true, { option: true }],
   allowedCspViolations: [[], { option: true }],
 
-  page: async ({ page, productionCsp, allowedCspViolations }, use, testInfo) => {
+  page: async ({ page, baseURL, productionCsp, allowedCspViolations }, use, testInfo) => {
     if (!productionCsp) {
       return use(page);
     }
@@ -74,7 +80,7 @@ export const test = base.extend<{ productionCsp: boolean; allowedCspViolations: 
     };
     page.on('console', msg => record(msg.text()));
     page.on('pageerror', err => record(String(err)));
-    await serveWithCsp(page);
+    await serveWithCsp(page, new URL(baseURL ?? 'http://localhost').origin);
 
     await use(page);
 
