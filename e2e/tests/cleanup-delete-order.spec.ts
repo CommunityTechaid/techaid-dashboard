@@ -7,7 +7,7 @@
  *
  * @mocked
  */
-import { test, expect } from '@playwright/test';
+import { test, expect } from '../helpers/uat-edge';
 // @ts-expect-error - plain ESM script module with no type declarations
 import { DELETE_ORDER, inDeleteOrder } from '../cleanup-order.mjs';
 

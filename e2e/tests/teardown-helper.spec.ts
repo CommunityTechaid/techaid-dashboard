@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from '../helpers/uat-edge';
 import { getBearerToken, UatGraphQLClient } from '../helpers/graphql';
 import { sampleName } from '../helpers/sample-data';
 

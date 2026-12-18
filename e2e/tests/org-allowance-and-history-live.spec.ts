@@ -22,7 +22,8 @@
  *
  * Run: npx playwright test --config playwright.config.uat.ts org-allowance-and-history-live
  */
-import { test, expect, request as playwrightRequest } from '@playwright/test';
+import { request as playwrightRequest } from '@playwright/test';
+import { test, expect, uatEdgeHeaders } from '../helpers/uat-edge';
 import { getBearerToken, UatGraphQLClient, UAT_GRAPHQL_ENDPOINT } from '../helpers/graphql';
 import { sampleName } from '../helpers/sample-data';
 
@@ -56,7 +57,7 @@ function signedInName(): string {
 }
 
 async function flagOn(): Promise<boolean> {
-  const ctx = await playwrightRequest.newContext();
+  const ctx = await playwrightRequest.newContext({ extraHTTPHeaders: uatEdgeHeaders() });
   try {
     const res = await ctx.post(UAT_GRAPHQL_ENDPOINT, { data: { query: '{ featureFlagsPublic { key enabled } }' } });
     const body = await res.json();
@@ -260,7 +261,7 @@ test.describe('organisation allowance filter and history (live UAT)', () => {
   test('the server refuses the audit trail to a caller with no token', async () => {
     // UI gate: proven by the @mocked spec (see header). A second real token would be needed to
     // prove a signed-in non-admin is refused; this checks only that the query is not open.
-    const ctx = await playwrightRequest.newContext();
+    const ctx = await playwrightRequest.newContext({ extraHTTPHeaders: uatEdgeHeaders() });
     try {
       const res = await ctx.post(UAT_GRAPHQL_ENDPOINT, {
         data: { query: 'query { referringOrganisationAudits(where: 1) { type revision { customUser } } }' },

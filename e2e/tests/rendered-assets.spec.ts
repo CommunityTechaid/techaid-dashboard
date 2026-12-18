@@ -24,7 +24,8 @@
  *   fonts cover the same Private Use Area, so a glyph missing from FA still draws something.
  *   The rocket sentinel below is what caught that — keep it.
  */
-import { test, expect, Page } from '@playwright/test';
+import { Page } from '@playwright/test';
+import { test, expect, continueWithEdge } from '../helpers/uat-edge';
 import * as fontkit from 'fontkit';
 import { getBearerToken } from '../helpers/graphql';
 
@@ -171,8 +172,8 @@ test.describe('rendered assets — authenticated dashboard', () => {
   test.beforeEach(async ({ page }) => {
     const token = getBearerToken();
     await page.route('**/graphql', async route => {
-      if ((route.request().postData() ?? '').includes('buildInfo')) return route.continue().catch(() => {});
-      await route.continue({ headers: { ...route.request().headers(), Authorization: `Bearer ${token}` } }).catch(() => {});
+      if ((route.request().postData() ?? '').includes('buildInfo')) return continueWithEdge(route).catch(() => {});
+      await continueWithEdge(route, { headers: { ...route.request().headers(), Authorization: `Bearer ${token}` } }).catch(() => {});
     });
   });
 
