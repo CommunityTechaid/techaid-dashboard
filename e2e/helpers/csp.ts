@@ -16,8 +16,7 @@
  *   test.use({ productionCsp: false });                  // no header at all
  *   test.use({ allowedCspViolations: [/fonts\.googleapis/] });  // tolerate a known violation
  */
-import { expect, type Page } from '@playwright/test';
-import { test as base, withEdge } from './uat-edge';
+import { test as base, expect, type Page } from '@playwright/test';
 import { readFileSync } from 'fs';
 import { resolve } from 'path';
 
@@ -50,7 +49,7 @@ async function serveWithCsp(page: Page): Promise<void> {
     if (route.request().resourceType() !== 'document') {
       return route.fallback();
     }
-    const response = await route.fetch(withEdge(route));
+    const response = await route.fetch();
     return route.fulfill({
       response,
       headers: { ...response.headers(), 'content-security-policy': PRODUCTION_CSP },

@@ -23,7 +23,6 @@
  * @mocked — every GraphQL operation is page.route-stubbed; no bearer token required.
  */
 import { Page, Route } from '@playwright/test';
-import { continueWithEdge } from '../helpers/uat-edge';
 import { test, expect } from '../helpers/csp';
 
 async function fulfillJson(route: Route, data: unknown): Promise<void> {
@@ -106,7 +105,7 @@ test.describe('ngx-progressbar wiring (main.ts / app.component) @mocked', () => 
     // observe the router bar's "active" class in before NavigationEnd clears it.
     await page.route('**/*.js', async route => {
       await new Promise(r => setTimeout(r, 500));
-      await continueWithEdge(route);
+      await route.continue();
     });
     const routerBar = page.locator('ng-progress[ngProgressRouter]');
     await page.getByRole('link', { name: 'Posts' }).click();

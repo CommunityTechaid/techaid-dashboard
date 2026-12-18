@@ -28,8 +28,7 @@
  * Not tagged @mocked: needs the real UAT backend and a valid bearer token.
  * Runs under either config; intended for `--config playwright.config.uat.ts`.
  */
-import { Page } from '@playwright/test';
-import { test, expect, uatEdgeHeaders } from '../helpers/uat-edge';
+import { test, expect, Page } from '@playwright/test';
 import { getBearerToken, UatGraphQLClient } from '../helpers/graphql';
 
 const UAT_API = 'https://api-testing.communitytechaid.org.uk/graphql';
@@ -118,7 +117,7 @@ async function instrument(page: Page): Promise<Instrumented> {
       delete headers['sec-fetch-dest'];
       const response = await route.fetch({
         url: UAT_API,
-        headers: { ...uatEdgeHeaders(), ...headers, Authorization: `Bearer ${token}`, host: 'api-testing.communitytechaid.org.uk' },
+        headers: { ...headers, Authorization: `Bearer ${token}`, host: 'api-testing.communitytechaid.org.uk' },
       });
       const text = await response.text();
       let req: any = {};

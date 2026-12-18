@@ -18,10 +18,17 @@ function isLiveSmokeExplicitlyRequested(): boolean {
 }
 const excludeLiveSmokeByDefault = !isLiveSmokeExplicitlyRequested();
 
-// Cloudflare only lets allow-listed IPs reach app-testing / api-testing (WAF custom rule 3). CI proves
-// itself with edge headers instead (UAT_EDGE_KEY, later a Cloudflare Access service token). They are no
-// longer set here in extraHTTPHeaders, which sent them to every host the browser called (Auth0 and
-// Turnstile included): e2e/helpers/uat-edge.ts attaches them to the two UAT hosts only.
+// Cloudflare only lets allow-listed IPs reach app-testing / api-testing (WAF custom rule 3). Rule 2
+// also accepts this header, for those two hosts only, so CI can run from GitHub's runners without
+// opening their IP ranges. The value lives in the `uat` GitHub environment as UAT_EDGE_KEY (see
+// deploy-dev.yml). Unset locally: office and staff IPs are already allow-listed.
+// extraHTTPHeaders goes on every request the browser makes, third parties included (Auth0 and
+// Cloudflare's own Turnstile in practice; Typeform and App Insights are blackholed below). The key
+// unlocks nothing but the two UAT hosts, so that is accepted rather than scoping it per host,
+// which page.route would do but which every spec's own routes would then have to preserve.
+const edgeHeaders: Record<string, string> = process.env.UAT_EDGE_KEY
+  ? { 'x-cta-ci-key': process.env.UAT_EDGE_KEY }
+  : {};
 
 /**
  * Playwright config for running tests against the deployed UAT front-end at
@@ -73,6 +80,7 @@ export default defineConfig({
     // waits out the whole test timeout (7 minutes in uat-list-pages-live), on every retry, as the
     // first M2M run did on admin-only audit tabs. 30 s is far above any real render on UAT.
     actionTimeout: 30_000,
+    extraHTTPHeaders: edgeHeaders,
     trace: 'on-first-retry',
     screenshot: 'only-on-failure',
   },
@@ -115,7 +123,7 @@ export default defineConfig({
           // response.json(), which throws a SyntaxError on the zstd magic bytes — the app
           // itself never sees this, it's an artefact of the interceptor's passthrough.
           // Dropping zstd from what Firefox offers avoids it without touching the app.
-          extraHTTPHeaders: { 'Accept-Encoding': 'gzip, deflate, br' },
+          extraHTTPHeaders: { ...edgeHeaders, 'Accept-Encoding': 'gzip, deflate, br' },
         },
         testIgnore: /tabs-debug\.spec\.ts/,
       },
