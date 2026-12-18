@@ -13,6 +13,11 @@ on:
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    # The run pauses here until a required reviewer approves it. The environment also
+    # holds AZURE_STATIC_WEB_APPS_API_TOKEN_PROD and is limited to `dev` and `hotfix/*`.
+    environment:
+      name: production
+      url: https://app.communitytechaid.org.uk
     permissions:
       contents: write   # needed to push the deploy tag
       issues: write     # needed to apply status labels

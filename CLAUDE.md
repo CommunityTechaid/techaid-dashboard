@@ -70,7 +70,9 @@ How it works:
    branch dropdown** — GitHub runs the workflow *file* from the ref you
    dispatch on, which on `main` is always the previously deployed copy.
    The workflow fails fast with an explanatory error if dispatched from
-   anything other than `dev`. On success the
+   anything other than `dev`. The run then pauses for an approval in the
+   `production` GitHub environment (required reviewers: Tony's two accounts)
+   before it deploys. On success the
    workflow itself fast-forwards `main` to the deployed commit and
    pushes — no manual step required. The push is a plain (non-force)
    push, so if `main` has somehow diverged from `dev` the workflow
@@ -102,8 +104,9 @@ then ship; API before UI:
 3. **Dashboard** (this repo): merge its open release-please PR into `dev`.
    release-please tags; `deploy-dev.yml` redeploys UAT with the bumped version.
 4. **Dashboard**: run `Deploy to Production SWA` (`deploy-prod.yml`,
-   `workflow_dispatch`), selecting **`dev`** in the branch dropdown. On
-   success it fast-forwards `main` itself.
+   `workflow_dispatch`), selecting **`dev`** in the branch dropdown. The run
+   pauses for an approval in the `production` environment (reviewers: Tony's two
+   accounts) before deploying. On success it fast-forwards `main` itself.
 5. Post-deploy: `CSP_PROBE_REF=<id> node e2e/csp-probe.mjs https://app.communitytechaid.org.uk`
    verifies the booking page's Turnstile/CSP on the prod origin. `<id>` is a production
    device request in status `PROCESSING_EQUALITIES_DATA_COMPLETE`; the probe cannot look one
