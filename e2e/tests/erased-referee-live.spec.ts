@@ -21,8 +21,7 @@
  *
  * Run: npx playwright test --config playwright.config.uat.ts erased-referee-live
  */
-import { request as playwrightRequest, Page } from '@playwright/test';
-import { test, expect } from '../helpers/uat-edge';
+import { test, expect, request as playwrightRequest, Page } from '@playwright/test';
 import { resolve } from 'path';
 import { getBearerToken, UatGraphQLClient } from '../helpers/graphql';
 

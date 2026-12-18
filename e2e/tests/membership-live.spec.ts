@@ -12,13 +12,12 @@
  *
  * Run: npx playwright test --config playwright.config.uat.ts membership-live
  */
-import { test, expect, uatEdgeHeaders } from '../helpers/uat-edge';
+import { test, expect } from '@playwright/test';
 import { UatGraphQLClient } from '../helpers/graphql';
 
 async function flagOn(page: import('@playwright/test').Page): Promise<boolean> {
   const res = await page.request.post('https://api-testing.communitytechaid.org.uk/graphql', {
     data: { query: '{ featureFlagsPublic { key enabled } }' },
-    headers: uatEdgeHeaders(),
   });
   const body = await res.json();
   return !!body?.data?.featureFlagsPublic?.find((f: any) => f.key === 'membership-support')?.enabled;

@@ -1,4 +1,4 @@
-import { test, expect, uatEdgeHeaders } from '../helpers/uat-edge';
+import { test, expect } from '@playwright/test';
 import { readFileSync } from 'fs';
 import { resolve } from 'path';
 
@@ -42,7 +42,7 @@ async function withAuthInterceptor(page: import('@playwright/test').Page): Promi
       const response = await route.fetch({
         url: 'https://api-testing.communitytechaid.org.uk/graphql',
         headers: {
-          ...uatEdgeHeaders(), ...safeHeaders,
+          ...safeHeaders,
           'Authorization': `Bearer ${token}`,
           'host': 'api-testing.communitytechaid.org.uk',
         },

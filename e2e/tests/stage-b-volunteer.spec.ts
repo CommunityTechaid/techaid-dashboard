@@ -29,8 +29,7 @@
  *
  * Not tagged @mocked: needs real UAT and a real token.
  */
-import { Page } from '@playwright/test';
-import { test, expect, uatEdgeHeaders } from '../helpers/uat-edge';
+import { test, expect, Page } from '@playwright/test';
 import { getBearerToken, UatGraphQLClient } from '../helpers/graphql';
 import { E2E_SAMPLE_MARKER, sampleName } from '../helpers/sample-data';
 
@@ -73,7 +72,7 @@ async function withAuthInterceptor(page: Page): Promise<void> {
       delete safeHeaders['sec-fetch-dest'];
       const response = await route.fetch({
         url: 'https://api-testing.communitytechaid.org.uk/graphql',
-        headers: { ...uatEdgeHeaders(), ...safeHeaders, Authorization: `Bearer ${token}`, host: 'api-testing.communitytechaid.org.uk' },
+        headers: { ...safeHeaders, Authorization: `Bearer ${token}`, host: 'api-testing.communitytechaid.org.uk' },
       });
       await route.fulfill({ response });
     } catch {

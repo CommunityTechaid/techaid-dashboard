@@ -1,5 +1,4 @@
 import { test, expect } from '../helpers/csp';
-import { continueWithEdge } from '../helpers/uat-edge';
 import { readFileSync } from 'fs';
 import { resolve } from 'path';
 import { advancePastLocationStep } from '../helpers/location-step';
@@ -30,11 +29,11 @@ async function withAuthInterceptor(page: import('@playwright/test').Page): Promi
   await page.route('**/graphql', async route => {
     const body = route.request().postData() ?? '';
     if (body.includes('buildInfo')) {
-      await continueWithEdge(route).catch(() => {});
+      await route.continue().catch(() => {});
       return;
     }
     const headers = { ...route.request().headers(), 'Authorization': `Bearer ${token}` };
-    await continueWithEdge(route, { headers }).catch(() => {});
+    await route.continue({ headers }).catch(() => {});
   });
 }
 
@@ -870,7 +869,7 @@ test.describe('ORG-B2: Email lookup shows not-found prompt when email absent', (
         });
         return;
       }
-      await continueWithEdge(route);
+      await route.continue();
     });
 
     // The stub options "hello"/"test" must NOT appear in the dropdown
@@ -1449,7 +1448,7 @@ test.describe('ORG-B2: Find Email with unknown email shows not-found prompt', ()
         return;
       }
 
-      await continueWithEdge(route);
+      await route.continue();
     });
 
     await page.goto('/organisation-device-request');

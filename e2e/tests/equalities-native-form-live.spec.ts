@@ -27,8 +27,7 @@
  * CLEANUP: teardown hard-deletes the request, then the referee, then the organisation. All three
  * carry E2E_SAMPLE_MARKER, so `npm run e2e:cleanup` also finds them if teardown could not run.
  */
-import { Page } from '@playwright/test';
-import { expect, test, uatEdgeHeaders } from '../helpers/uat-edge';
+import { expect, Page, test } from '@playwright/test';
 import { UatGraphQLClient, UAT_GRAPHQL_ENDPOINT } from '../helpers/graphql';
 import { advancePastLocationStep } from '../helpers/location-step';
 import { sampleEmail, sampleName } from '../helpers/sample-data';
@@ -76,10 +75,7 @@ test.describe('native equalities form, live on UAT @live-smoke', () => {
   test('a request completes its equalities step through the native form and the Sheet', async ({ page, request }) => {
     test.setTimeout(240_000);
 
-    const flags = await request.post(UAT_GRAPHQL_ENDPOINT, {
-      data: { query: '{ featureFlagsPublic { key enabled } }' },
-      headers: uatEdgeHeaders(),
-    });
+    const flags = await request.post(UAT_GRAPHQL_ENDPOINT, { data: { query: '{ featureFlagsPublic { key enabled } }' } });
     const on = ((await flags.json()).data?.featureFlagsPublic ?? []).some(
       (f: { key: string; enabled: boolean }) => f.key === 'native-equalities-form' && f.enabled,
     );

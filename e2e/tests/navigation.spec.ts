@@ -1,4 +1,4 @@
-import { test, expect } from '../helpers/uat-edge';
+import { test, expect } from '@playwright/test';
 import { allowCorsPreflight } from '../helpers/cors-preflight';
 
 /**
