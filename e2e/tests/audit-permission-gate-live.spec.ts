@@ -18,7 +18,7 @@
  * Run: npx playwright test --config playwright.config.uat.ts audit-permission-gate-live
  * CI: @uat-m2m, deploy-dev.yml job `uat-verify-m2m`.
  */
-import { test, expect } from '@playwright/test';
+import { test, expect } from '../helpers/uat-edge';
 import { allowCorsPreflight } from '../helpers/cors-preflight';
 import { getBearerToken, UatGraphQLClient } from '../helpers/graphql';
 
