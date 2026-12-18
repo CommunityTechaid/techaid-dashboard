@@ -17,12 +17,6 @@ export class BackendStatusService {
   /** Emits 'checking' on start, 'ready' on first success, 'error' after MAX_ATTEMPTS failures. */
   readonly status$ = new BehaviorSubject<BackendStatus>('checking');
 
-  /**
-   * The parsed buildInfo from the last successful probe.
-   * AppComponent uses this to populate the version footer without a second round-trip.
-   */
-  readonly buildInfo$ = new BehaviorSubject<{ version: string; commit: string; time: string } | null>(null);
-
   constructor(private config: ConfigService) {}
 
   /** User-facing message that progresses as attempts accumulate. */
@@ -47,13 +41,15 @@ export class BackendStatusService {
     fetch(endpoint, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ query: '{ buildInfo { version commit time } }' }),
+      // Readiness only: any BuildInfo object means the API answered. No version fields: the server
+      // answers anonymous callers with an empty BuildInfo, and the footer asks for the version
+      // itself once the user is signed in (AppComponent).
+      body: JSON.stringify({ query: '{ buildInfo { __typename } }' }),
       signal: this.abortController.signal
     })
       .then(res => res.json())
       .then(res => {
         if (res?.data?.buildInfo) {
-          this.buildInfo$.next(res.data.buildInfo);
           this.status$.next('ready');
         } else {
           this.scheduleRetry();
