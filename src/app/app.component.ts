@@ -6,7 +6,9 @@ import { Store, Actions, ofAction } from '@ngxs/store';
 import { Subscription } from 'rxjs';
 import { APP_VERSION } from '@env/version';
 import { Title } from '@angular/platform-browser';
-import { filter, map } from "rxjs/operators";
+import { filter, map, switchMap, take } from "rxjs/operators";
+import { Apollo } from 'apollo-angular';
+import gql from 'graphql-tag';
 import { AppInsightsService } from '@app/shared/services/app-insights.service';
 import { ConfigService } from '@app/shared/services/config.service';
 import { NgProgressbar } from 'ngx-progressbar';
@@ -17,6 +19,30 @@ import { AppHeader } from './components/app-header/app.header.component';
 import { BackendStatusService, BackendStatus } from '@app/shared/services/backend-status.service';
 import { AuthenticationService } from '@app/shared/services/authentication.service';
 import { LayoutService } from '@app/shared/services/layout.service';
+
+interface ApiBuildInfo {
+  version: string | null;
+  commit: string | null;
+  time: string | null;
+}
+
+const BUILD_INFO_QUERY = gql`
+  query buildInfo {
+    buildInfo {
+      version
+      commit
+      time
+    }
+  }
+`;
+
+/** '6.3.0 (abc1234) 2026-12-18', or 'unavailable' when the server sent no version. */
+export function formatApiVersion(info: ApiBuildInfo | null | undefined): string {
+  if (!info?.version) return 'unavailable';
+  const commit = info.commit ? ` (${info.commit})` : '';
+  const time = info.time ? ' ' + info.time.replace(/T.*/, '') : '';
+  return `${info.version}${commit}${time}`;
+}
 
 @Component({
     selector: 'app-root',
@@ -47,7 +73,8 @@ export class AppComponent implements OnInit, OnDestroy {
     private config: ConfigService,
     readonly backendStatusService: BackendStatusService,
     private authService: AuthenticationService,
-    private layout: LayoutService
+    private layout: LayoutService,
+    private apollo: Apollo
   ) {
     titleService.setTitle("TaDa");
 
@@ -87,18 +114,22 @@ export class AppComponent implements OnInit, OnDestroy {
     this.actionSub.add(
       this.backendStatusService.status$.subscribe(status => {
         this.backendStatus.set(status);
+        if (status === 'error' && !this.apiVersion()) this.apiVersion.set('unavailable');
         this.updateInterstitial();
       })
     );
 
+    // The API version for the footer's "Version Info" tooltip. Asked for only once signed in, with
+    // the token: the server gives anonymous callers an empty BuildInfo, so the public cannot read
+    // the exact build. The anonymous readiness probe (BackendStatusService) asks for no version.
     this.actionSub.add(
-      this.backendStatusService.buildInfo$.subscribe(info => {
-        if (info) {
-          const time = info.time ? ' ' + info.time.replace(/T.*/, '') : '';
-          this.apiVersion.set(`${info.version} (${info.commit})${time}`);
-        } else if (this.backendStatus() === 'error') {
-          this.apiVersion.set('unavailable');
-        }
+      this.authService.isAuthenticated$.pipe(
+        filter(Boolean),
+        take(1),
+        switchMap(() => this.apollo.query<{ buildInfo: ApiBuildInfo | null }>({ query: BUILD_INFO_QUERY, fetchPolicy: 'network-only' })),
+      ).subscribe({
+        next: result => this.apiVersion.set(formatApiVersion(result.data?.buildInfo)),
+        error: () => this.apiVersion.set('unavailable'),
       })
     );
 

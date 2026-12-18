@@ -10,7 +10,7 @@ import { newRef, REF_HEADER } from '../utils/error-ref';
  * error-ref.ts) and are left alone, so a ref is never replaced. These requests are not reported to
  * Application Insights here; their services handle their own errors.
  *
- * The `buildInfo` health probe (BackendStatusService) uses fetch, not HttpClient, and has no ref:
+ * The `buildInfo` readiness probe (BackendStatusService) uses fetch, not HttpClient, and has no ref:
  * it is not a data operation and its failure is never shown as an error a visitor could quote.
  */
 export const errorRefInterceptor: HttpInterceptorFn = (request, next) => {
