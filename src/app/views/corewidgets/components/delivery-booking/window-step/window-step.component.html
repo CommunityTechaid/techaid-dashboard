@@ -4,13 +4,11 @@
   </div>
 
   @for (window of availableWindows; track window.id) {
-    <div class="window-row" (click)="windowSelected.emit(window.id)">
-      <div class="window-row__text">
-        <!-- The window's internal `name` (e.g. "10 - 4") only restates the times below it, so it isn't shown. -->
-        <div class="window-row__time">{{ window.startTime }} – {{ window.endTime }}</div>
-      </div>
-    </div>
+    <button type="button" class="window-row" (click)="windowSelected.emit(window.id)">
+      <!-- The window's internal `name` (e.g. "10 - 4") only restates the times below it, so it isn't shown. -->
+      <span class="window-row__time">{{ window.startTime }} – {{ window.endTime }}</span>
+    </button>
   }
 
-  <div class="back-link" (click)="back.emit()">‹ Choose a different day</div>
+  <button type="button" class="back-link" (click)="back.emit()"><span aria-hidden="true">‹ </span>Choose a different day</button>
 </div>

@@ -10,7 +10,7 @@
       <div class="summary__day">{{ day?.dayLabel }}</div>
       <div class="summary__slot">{{ summarySlot }}</div>
     </div>
-    <div class="summary__change" (click)="back.emit()">Change</div>
+    <button type="button" class="summary__change" aria-label="Change day or time" (click)="back.emit()">Change</button>
   </div>
 
   <form class="form" [formGroup]="form" (ngSubmit)="onSubmit()">

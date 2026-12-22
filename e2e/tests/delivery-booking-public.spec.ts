@@ -446,6 +446,40 @@ test.describe('public delivery-booking flow @mocked', () => {
     await expect(banner, 'the raw internal error must never be shown to the public').not.toContainText('NullPointerException');
   });
 
+  test('the day, window and change controls work by keyboard and are announced as buttons', async ({ page }) => {
+    await stubTurnstile(page);
+    await installBookingMocks(page, { current: { kind: 'success' } }, []);
+    await page.goto('/delivery-booking');
+    await submitReferenceStep(page);
+
+    // getByRole finds real buttons only, which is what a screen reader lists.
+    const day = page.getByRole('button', { name: 'Monday 3 August' });
+    await expect(day).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByRole('button', { name: 'Change request ID' })).toBeVisible();
+    const box = page.locator('.day-row').first();
+    expect((await box.boundingBox())!.width, 'the row still fills the card').toBeGreaterThan(200);
+
+    // Reached with Tab alone, not focused by the test.
+    for (let i = 0; i < 25 && !(await day.evaluate(el => el === document.activeElement)); i++) {
+      await page.keyboard.press('Tab');
+    }
+    await expect(day).toBeFocused();
+    await page.keyboard.press('Enter');
+
+    const slot = page.getByRole('button', { name: '10:00am – 1:00pm' });
+    await expect(slot).toBeVisible();
+    // The step change is announced, because the button that had focus is gone.
+    await expect(page.locator('[aria-live="polite"]')).toContainText('Step 3 of 4');
+    await expect(page.getByRole('button', { name: 'Choose a different day' })).toBeVisible();
+    await slot.focus();
+    await page.keyboard.press('Space');
+
+    const change = page.getByRole('button', { name: 'Change day or time' });
+    await change.focus();
+    await page.keyboard.press('Enter');
+    await expect(slot).toBeVisible();
+  });
+
   test('completes a booking without ever contacting Auth0 @smoke', async ({ page }) => {
     test.setTimeout(60_000);
     // booking-api.service.ts POSTs GraphQL via plain HttpClient specifically so this page
