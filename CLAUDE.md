@@ -41,6 +41,8 @@ Environment configs live in `src/environments/` (dev, prod, uat, local).
 
 `workers/cta-places-proxy/` is the source of truth for the Cloudflare Worker that proxies Google Places for the address fields — it is deployed **manually** (`npx wrangler deploy` from that directory), so keep repo and deployed state in sync when editing it.
 
+`workers/uat-graphql-proxy/` serves `app-testing.communitytechaid.org.uk/graphql` and forwards it to the UAT API, so the UAT dashboard calls its own origin (`environment.uat.ts`). Also deployed **manually**. Tests: `node --test test/*.test.mjs` from its directory.
+
 ## Release Workflow
 
 `main` represents the latest state deployed to production. Releases are

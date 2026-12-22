@@ -3,10 +3,11 @@
  *
  * WHY: Cloudflare lets only allow-listed IPs reach app-testing / api-testing (WAF custom rule 3).
  * CI runs from GitHub's runners, so it proves itself with a header instead: today `x-cta-ci-key`
- * (UAT_EDGE_KEY, which WAF rule 2 accepts for those two hosts), and later a Cloudflare Access
+ * (UAT_EDGE_KEY, which WAF rule 2 accepts for those two hosts), and a Cloudflare Access
  * service token (CF_ACCESS_CLIENT_ID / CF_ACCESS_CLIENT_SECRET). Both values live in the `uat`
- * GitHub environment (see deploy-dev.yml). Locally none is set: office and staff IPs are allow-listed,
- * and every helper here is then a no-op.
+ * GitHub environment (see deploy-dev.yml). app-testing is behind Cloudflare Access, so a local run of
+ * playwright.config.uat.ts from outside the office needs the CF_ACCESS_* pair set too. With none set,
+ * every helper here is a no-op.
  *
  * These used to go in `use.extraHTTPHeaders`, which sends them on every request the browser makes,
  * third parties included (Auth0 and Cloudflare Turnstile in practice). Instead:

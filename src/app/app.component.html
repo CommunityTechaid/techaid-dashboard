@@ -8,6 +8,12 @@
         <!-- Main Content -->
         <div id="content">
             <app-header></app-header>
+            @if (accessSession.expired()) {
+                <div class="alert alert-warning sticky-top d-flex justify-content-between align-items-center mx-3" role="alert">
+                    <span>Your sign-in has expired, so nothing can be loaded or saved. Copy anything you have typed, then reload the page to sign in again.</span>
+                    <button type="button" class="btn btn-warning btn-sm ms-3" (click)="reload()">Reload</button>
+                </div>
+            }
             <!-- Begin Page Content -->
             <div class="container-fluid">
                 @if ((authLoading() || backendStatus() === 'checking') && showInterstitial()) {
