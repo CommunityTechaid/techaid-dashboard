@@ -9,6 +9,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 section is cut from `[Unreleased]` each time `master` advances after a
 successful production deploy (see "Release Workflow" in `CLAUDE.md`).
 
+## [2.8.0](https://github.com/CommunityTechaid/techaid-dashboard/compare/v2.7.0...v2.8.0) (2026-12-22)
+
+
+### Features
+
+* fetch the API version for the footer only after login ([#486](https://github.com/CommunityTechaid/techaid-dashboard/issues/486)) ([c7a4155](https://github.com/CommunityTechaid/techaid-dashboard/commit/c7a41554b2e52806525843b323f1e42fb2bcfd98))
+* send the public pages to the standalone public app when public-pages-moved is on ([#488](https://github.com/CommunityTechaid/techaid-dashboard/issues/488)) ([d2b78ba](https://github.com/CommunityTechaid/techaid-dashboard/commit/d2b78bad9c69ca8155a5f35cd4f997f806706d44))
+* serve UAT GraphQL from the dashboard's own origin; handle an expired Access session ([#498](https://github.com/CommunityTechaid/techaid-dashboard/issues/498)) ([dd42eaa](https://github.com/CommunityTechaid/techaid-dashboard/commit/dd42eaa3fe55264f430425a4ca10ef92f209da5e))
+* **uat-graphql-proxy:** send an Access service token to api-testing ([#499](https://github.com/CommunityTechaid/techaid-dashboard/issues/499)) ([15d0911](https://github.com/CommunityTechaid/techaid-dashboard/commit/15d0911f20947d0fe8437bef92b3fc32cb1af3a9))
+
+
+### Bug Fixes
+
+* **delivery-booking:** make the day and time choices real buttons ([#501](https://github.com/CommunityTechaid/techaid-dashboard/issues/501)) ([43ab080](https://github.com/CommunityTechaid/techaid-dashboard/commit/43ab08042b64cd19b5267abe7a03d50761191aa8))
+* **places-proxy:** allow the standalone public request app's origins ([#487](https://github.com/CommunityTechaid/techaid-dashboard/issues/487)) ([212331e](https://github.com/CommunityTechaid/techaid-dashboard/commit/212331e5f3f0c8421a7f92d35238ac9b217e6009))
+
+
+### Reverts
+
+* send the UAT edge credentials to the UAT hosts only ([#480](https://github.com/CommunityTechaid/techaid-dashboard/issues/480)) ([#483](https://github.com/CommunityTechaid/techaid-dashboard/issues/483)) ([c5a5bcb](https://github.com/CommunityTechaid/techaid-dashboard/commit/c5a5bcb625fef56e402277e5d9449141e434e7b9))
+
 ## [2.7.0](https://github.com/CommunityTechaid/techaid-dashboard/compare/v2.6.0...v2.7.0) (2026-12-16)
 
 
