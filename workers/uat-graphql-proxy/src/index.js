@@ -28,6 +28,9 @@ export default {
       if (value) headers.set(name, value);
     }
     headers.set('X-CTA-Origin-Auth', env.ORIGIN_AUTH);
+    // api-testing's own Cloudflare Access check applies to this Worker's requests too.
+    headers.set('CF-Access-Client-Id', env.CF_ACCESS_CLIENT_ID);
+    headers.set('CF-Access-Client-Secret', env.CF_ACCESS_CLIENT_SECRET);
 
     let upstream;
     try {
