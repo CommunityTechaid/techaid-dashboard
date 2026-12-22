@@ -19,6 +19,7 @@ import { appRoutes } from './app/app.routing.module';
 import { configServiceFactory } from './app/app.module';
 import { GlobalErrorHandler } from './app/shared/services/global-error-handler';
 import { errorRefInterceptor } from './app/shared/services/error-ref.interceptor';
+import { accessSessionInterceptor } from './app/shared/services/access-session.interceptor';
 
 // Every date on this dashboard is a UK date. Angular's default LOCALE_ID is 'en-US', which
 // renders `| date:'short'` as 8/22/26, 9:57 AM — read as 8 August by UK staff. Registering
@@ -37,7 +38,7 @@ bootstrapApplication(AppComponent, {
     { provide: ErrorHandler, useClass: GlobalErrorHandler },
     { provide: LOCALE_ID, useValue: 'en-GB' },
     provideRouter(appRoutes, withRouterConfig({ onSameUrlNavigation: 'reload' })),
-    provideHttpClient(withXhr(), withInterceptors([progressInterceptor, errorRefInterceptor])),
+    provideHttpClient(withXhr(), withInterceptors([progressInterceptor, errorRefInterceptor, accessSessionInterceptor])),
     appStateProviders,
     ...graphqlProviders,
     ...appSharedProviders,

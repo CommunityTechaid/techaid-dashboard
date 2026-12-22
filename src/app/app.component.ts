@@ -19,6 +19,7 @@ import { AppHeader } from './components/app-header/app.header.component';
 import { BackendStatusService, BackendStatus } from '@app/shared/services/backend-status.service';
 import { AuthenticationService } from '@app/shared/services/authentication.service';
 import { LayoutService } from '@app/shared/services/layout.service';
+import { AccessSessionService } from '@app/shared/services/access-session.interceptor';
 
 interface ApiBuildInfo {
   version: string | null;
@@ -74,7 +75,8 @@ export class AppComponent implements OnInit, OnDestroy {
     readonly backendStatusService: BackendStatusService,
     private authService: AuthenticationService,
     private layout: LayoutService,
-    private apollo: Apollo
+    private apollo: Apollo,
+    readonly accessSession: AccessSessionService
   ) {
     titleService.setTitle("TaDa");
 
@@ -134,6 +136,10 @@ export class AppComponent implements OnInit, OnDestroy {
     );
 
     this.backendStatusService.startCheck();
+  }
+
+  reload() {
+    window.location.reload();
   }
 
   scrollToTop(event: Event) {
