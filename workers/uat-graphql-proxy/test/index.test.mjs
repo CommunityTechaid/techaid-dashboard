@@ -3,7 +3,10 @@ import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import worker from '../src/index.js';
 
-const env = { UPSTREAM_URL: 'https://api.test/graphql', ORIGIN_AUTH: 'origin-secret' };
+const env = {
+  UPSTREAM_URL: 'https://api.test/graphql', ORIGIN_AUTH: 'origin-secret',
+  CF_ACCESS_CLIENT_ID: 'worker-id', CF_ACCESS_CLIENT_SECRET: 'worker-secret',
+};
 const realFetch = globalThis.fetch;
 afterEach(() => { globalThis.fetch = realFetch; });
 
@@ -21,7 +24,7 @@ const post = (headers = {}, path = '/graphql') => new Request('https://app.test'
   method: 'POST', body: '{"query":"{ x }"}', headers: { 'Content-Type': 'application/json', ...headers },
 });
 
-test('forwards the body and only the listed headers, with its own origin-auth value', async () => {
+test('forwards the body and only the listed headers, with its own credentials', async () => {
   const calls = upstream(new Response('{"data":{}}', {
     headers: { 'Content-Type': 'application/json', 'Set-Cookie': 'a=b', 'X-Internal': '1' },
   }));
@@ -35,7 +38,7 @@ test('forwards the body and only the listed headers, with its own origin-auth va
   assert.equal(calls[0].body, '{"query":"{ x }"}');
   assert.deepEqual(Object.fromEntries(calls[0].headers), {
     authorization: 'Bearer t', 'content-type': 'application/json', 'x-cta-ref': 'abc',
-    'x-cta-origin-auth': 'origin-secret',
+    'x-cta-origin-auth': 'origin-secret', 'cf-access-client-id': 'worker-id', 'cf-access-client-secret': 'worker-secret',
   });
   assert.equal(res.status, 200);
   assert.equal(await res.text(), '{"data":{}}');
