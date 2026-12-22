@@ -18,8 +18,8 @@ function isLiveSmokeExplicitlyRequested(): boolean {
 }
 const excludeLiveSmokeByDefault = !isLiveSmokeExplicitlyRequested();
 
-// Cloudflare only lets allow-listed IPs reach app-testing / api-testing (WAF custom rule 3). CI proves
-// itself with edge headers instead (UAT_EDGE_KEY, later a Cloudflare Access service token). They are no
+// app-testing / api-testing are behind Cloudflare Access. CI proves itself with a service token
+// (CF_ACCESS_CLIENT_ID / CF_ACCESS_CLIENT_SECRET). The headers are no
 // longer set here in extraHTTPHeaders, which sent them to every host the browser called (Auth0 and
 // Turnstile included): e2e/helpers/uat-edge.ts attaches them to the two UAT hosts only.
 

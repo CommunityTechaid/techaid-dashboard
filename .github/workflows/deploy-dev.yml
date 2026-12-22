@@ -222,13 +222,10 @@ jobs:
   uat-verify:
     needs: [deploy, playwright-version]
     runs-on: ubuntu-latest
-    # The `uat` environment (deployment branch policy: dev only) holds UAT_EDGE_KEY, the value of
-    # the x-cta-ci-key header that Cloudflare WAF custom rule 2 accepts in place of an allow-listed
-    # IP, for app-testing and api-testing only. GitHub's runner IPs stay blocked without it. It is
-    # passed only to the steps that call UAT (not to npm ci), and Playwright sends it from
-    # e2e/helpers/uat-edge.ts. Rotate by changing the secret and the rule together.
-    # CF_ACCESS_CLIENT_ID / CF_ACCESS_CLIENT_SECRET (a Cloudflare Access service token) are handled the
-    # same way and sent alongside it.
+    # The `uat` environment (deployment branch policy: dev only) holds CF_ACCESS_CLIENT_ID and
+    # CF_ACCESS_CLIENT_SECRET, the Cloudflare Access service token that lets GitHub's runners reach
+    # app-testing and api-testing. It is passed only to the steps that call UAT (not to npm ci), and
+    # Playwright sends it from e2e/helpers/uat-edge.ts.
     environment: uat
     # Read-only: this job runs the repo's own code (npm ci, Playwright) and needs no write scope.
     permissions:
@@ -289,18 +286,16 @@ jobs:
       - name: Wait for UAT to serve the deployed commit
         # The SWA upload can return before the new bundle is live everywhere. version.ts stamps
         # the 7-char commit into the main JS bundle (commit:`<sha>`), so poll until it appears.
-        # UAT_EDGE_KEY: see the comment on this job's `environment`.
+        # CF_ACCESS_*: see the comment on this job's `environment`.
         shell: bash
         env:
-          UAT_EDGE_KEY: ${{ secrets.UAT_EDGE_KEY }}
           CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
           CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
         run: |
           SITE=https://app-testing.communitytechaid.org.uk
           SHORT=${DEPLOYED_SHA:0:7}
           EDGE=()
-          if [ -n "$UAT_EDGE_KEY" ]; then EDGE=(-H "x-cta-ci-key: $UAT_EDGE_KEY"); else echo "::warning::UAT_EDGE_KEY is not set; Cloudflare will refuse GitHub's runners (403)."; fi
-          if [ -n "$CF_ACCESS_CLIENT_ID" ] && [ -n "$CF_ACCESS_CLIENT_SECRET" ]; then EDGE+=(-H "CF-Access-Client-Id: $CF_ACCESS_CLIENT_ID" -H "CF-Access-Client-Secret: $CF_ACCESS_CLIENT_SECRET"); fi
+          if [ -n "$CF_ACCESS_CLIENT_ID" ] && [ -n "$CF_ACCESS_CLIENT_SECRET" ]; then EDGE=(-H "CF-Access-Client-Id: $CF_ACCESS_CLIENT_ID" -H "CF-Access-Client-Secret: $CF_ACCESS_CLIENT_SECRET"); else echo "::warning::CF_ACCESS_CLIENT_ID / CF_ACCESS_CLIENT_SECRET are not set; Cloudflare Access will refuse GitHub's runners."; fi
           for i in $(seq 1 18); do
             MAIN=$(curl -fsS "${EDGE[@]}" -H 'Cache-Control: no-cache' "$SITE/?cb=$RANDOM" | grep -oE 'main-[A-Za-z0-9]+\.js' | head -n 1 || true)
             # Download first, then grep: `curl | grep -q` fails under the runner's pipefail, because grep -q
@@ -335,7 +330,6 @@ jobs:
 
       - name: Run mocked e2e against deployed UAT
         env:
-          UAT_EDGE_KEY: ${{ secrets.UAT_EDGE_KEY }}
           CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
           CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
         run: npx playwright test --config playwright.config.uat.ts --grep @mocked --shard=${{ matrix.shard }}/${{ strategy.job-total }} --reporter=blob
@@ -359,13 +353,10 @@ jobs:
   uat-verify-live:
     needs: [deploy, playwright-version]
     runs-on: ubuntu-latest
-    # The `uat` environment (deployment branch policy: dev only) holds UAT_EDGE_KEY, the value of
-    # the x-cta-ci-key header that Cloudflare WAF custom rule 2 accepts in place of an allow-listed
-    # IP, for app-testing and api-testing only. GitHub's runner IPs stay blocked without it. It is
-    # passed only to the steps that call UAT (not to npm ci), and Playwright sends it from
-    # e2e/helpers/uat-edge.ts. Rotate by changing the secret and the rule together.
-    # CF_ACCESS_CLIENT_ID / CF_ACCESS_CLIENT_SECRET (a Cloudflare Access service token) are handled the
-    # same way and sent alongside it.
+    # The `uat` environment (deployment branch policy: dev only) holds CF_ACCESS_CLIENT_ID and
+    # CF_ACCESS_CLIENT_SECRET, the Cloudflare Access service token that lets GitHub's runners reach
+    # app-testing and api-testing. It is passed only to the steps that call UAT (not to npm ci), and
+    # Playwright sends it from e2e/helpers/uat-edge.ts.
     environment: uat
     permissions:
       contents: read
@@ -406,18 +397,16 @@ jobs:
       - name: Wait for UAT to serve the deployed commit
         # The SWA upload can return before the new bundle is live everywhere. version.ts stamps
         # the 7-char commit into the main JS bundle (commit:`<sha>`), so poll until it appears.
-        # UAT_EDGE_KEY: see the comment on this job's `environment`.
+        # CF_ACCESS_*: see the comment on this job's `environment`.
         shell: bash
         env:
-          UAT_EDGE_KEY: ${{ secrets.UAT_EDGE_KEY }}
           CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
           CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
         run: |
           SITE=https://app-testing.communitytechaid.org.uk
           SHORT=${DEPLOYED_SHA:0:7}
           EDGE=()
-          if [ -n "$UAT_EDGE_KEY" ]; then EDGE=(-H "x-cta-ci-key: $UAT_EDGE_KEY"); else echo "::warning::UAT_EDGE_KEY is not set; Cloudflare will refuse GitHub's runners (403)."; fi
-          if [ -n "$CF_ACCESS_CLIENT_ID" ] && [ -n "$CF_ACCESS_CLIENT_SECRET" ]; then EDGE+=(-H "CF-Access-Client-Id: $CF_ACCESS_CLIENT_ID" -H "CF-Access-Client-Secret: $CF_ACCESS_CLIENT_SECRET"); fi
+          if [ -n "$CF_ACCESS_CLIENT_ID" ] && [ -n "$CF_ACCESS_CLIENT_SECRET" ]; then EDGE=(-H "CF-Access-Client-Id: $CF_ACCESS_CLIENT_ID" -H "CF-Access-Client-Secret: $CF_ACCESS_CLIENT_SECRET"); else echo "::warning::CF_ACCESS_CLIENT_ID / CF_ACCESS_CLIENT_SECRET are not set; Cloudflare Access will refuse GitHub's runners."; fi
           for i in $(seq 1 18); do
             MAIN=$(curl -fsS "${EDGE[@]}" -H 'Cache-Control: no-cache' "$SITE/?cb=$RANDOM" | grep -oE 'main-[A-Za-z0-9]+\.js' | head -n 1 || true)
             # Download first, then grep: `curl | grep -q` fails under the runner's pipefail, because grep -q
@@ -445,7 +434,6 @@ jobs:
 
       - name: Run anonymous live checks against deployed UAT
         env:
-          UAT_EDGE_KEY: ${{ secrets.UAT_EDGE_KEY }}
           CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
           CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
         run: npx playwright test --config playwright.config.uat.ts --grep @uat-anon --reporter=blob
@@ -472,13 +460,10 @@ jobs:
     # while the `uat-verify` status, which is what gates prod, is green. Drop this when the job
     # joins the verdict.
     continue-on-error: true
-    # The `uat` environment (deployment branch policy: dev only) holds UAT_EDGE_KEY, the value of
-    # the x-cta-ci-key header that Cloudflare WAF custom rule 2 accepts in place of an allow-listed
-    # IP, for app-testing and api-testing only. GitHub's runner IPs stay blocked without it. It is
-    # passed only to the steps that call UAT (not to npm ci), and Playwright sends it from
-    # e2e/helpers/uat-edge.ts. Rotate by changing the secret and the rule together.
-    # CF_ACCESS_CLIENT_ID / CF_ACCESS_CLIENT_SECRET (a Cloudflare Access service token) are handled the
-    # same way and sent alongside it.
+    # The `uat` environment (deployment branch policy: dev only) holds CF_ACCESS_CLIENT_ID and
+    # CF_ACCESS_CLIENT_SECRET, the Cloudflare Access service token that lets GitHub's runners reach
+    # app-testing and api-testing. It is passed only to the steps that call UAT (not to npm ci), and
+    # Playwright sends it from e2e/helpers/uat-edge.ts.
     environment: uat
     permissions:
       contents: read
@@ -519,18 +504,16 @@ jobs:
       - name: Wait for UAT to serve the deployed commit
         # The SWA upload can return before the new bundle is live everywhere. version.ts stamps
         # the 7-char commit into the main JS bundle (commit:`<sha>`), so poll until it appears.
-        # UAT_EDGE_KEY: see the comment on this job's `environment`.
+        # CF_ACCESS_*: see the comment on this job's `environment`.
         shell: bash
         env:
-          UAT_EDGE_KEY: ${{ secrets.UAT_EDGE_KEY }}
           CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
           CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
         run: |
           SITE=https://app-testing.communitytechaid.org.uk
           SHORT=${DEPLOYED_SHA:0:7}
           EDGE=()
-          if [ -n "$UAT_EDGE_KEY" ]; then EDGE=(-H "x-cta-ci-key: $UAT_EDGE_KEY"); else echo "::warning::UAT_EDGE_KEY is not set; Cloudflare will refuse GitHub's runners (403)."; fi
-          if [ -n "$CF_ACCESS_CLIENT_ID" ] && [ -n "$CF_ACCESS_CLIENT_SECRET" ]; then EDGE+=(-H "CF-Access-Client-Id: $CF_ACCESS_CLIENT_ID" -H "CF-Access-Client-Secret: $CF_ACCESS_CLIENT_SECRET"); fi
+          if [ -n "$CF_ACCESS_CLIENT_ID" ] && [ -n "$CF_ACCESS_CLIENT_SECRET" ]; then EDGE=(-H "CF-Access-Client-Id: $CF_ACCESS_CLIENT_ID" -H "CF-Access-Client-Secret: $CF_ACCESS_CLIENT_SECRET"); else echo "::warning::CF_ACCESS_CLIENT_ID / CF_ACCESS_CLIENT_SECRET are not set; Cloudflare Access will refuse GitHub's runners."; fi
           for i in $(seq 1 18); do
             MAIN=$(curl -fsS "${EDGE[@]}" -H 'Cache-Control: no-cache' "$SITE/?cb=$RANDOM" | grep -oE 'main-[A-Za-z0-9]+\.js' | head -n 1 || true)
             # Download first, then grep: `curl | grep -q` fails under the runner's pipefail, because grep -q
@@ -596,7 +579,6 @@ jobs:
 
       - name: Run read-only live checks against deployed UAT as the M2M client
         env:
-          UAT_EDGE_KEY: ${{ secrets.UAT_EDGE_KEY }}
           CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
           CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
         run: npx playwright test --config playwright.config.uat.ts --grep @uat-m2m --reporter=blob

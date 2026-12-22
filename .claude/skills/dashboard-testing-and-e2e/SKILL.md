@@ -74,8 +74,8 @@ authorities (content, donorParents, donors, kits, organisations, requests, refer
 `read:users` or `dev:tech`, so a test belongs in the tag only if it is read-only, needs nothing beyond those, and
 does not depend on a human identity (name or email, user or role admin). Tag by putting `@uat-m2m` in the test
 title. Specs that forward requests themselves with `route.fetch` and a hand-built `Authorization` header
-(tabs, exclude-status-filter, referee-notes, audit-system-label) are not known to send the Cloudflare edge
-key from CI, so they are not tagged yet. `UatGraphQLClient` does send it (when `UAT_EDGE_KEY` is set).
+(tabs, exclude-status-filter, referee-notes, audit-system-label) are not known to send the Cloudflare Access
+token from CI, so they are not tagged yet. `UatGraphQLClient` does send it (when the `CF_ACCESS_*` pair is set).
 Audit history is admin-only (`admin:kits` / `admin:organisations`, in the dashboard and the API):
 `audit-permission-gate-live` reads the token's authorities and asserts the tab and the API both follow
 them, so it passes for the M2M token (refused, tab absent) and for an admin token (answered, tab shown).
