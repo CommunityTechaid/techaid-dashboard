@@ -1,13 +1,10 @@
 /**
  * Edge credentials for the UAT hosts, sent to those hosts only.
  *
- * WHY: Cloudflare lets only allow-listed IPs reach app-testing / api-testing (WAF custom rule 3).
- * CI runs from GitHub's runners, so it proves itself with a header instead: today `x-cta-ci-key`
- * (UAT_EDGE_KEY, which WAF rule 2 accepts for those two hosts), and a Cloudflare Access
- * service token (CF_ACCESS_CLIENT_ID / CF_ACCESS_CLIENT_SECRET). Both values live in the `uat`
- * GitHub environment (see deploy-dev.yml). app-testing is behind Cloudflare Access, so a local run of
- * playwright.config.uat.ts from outside the office needs the CF_ACCESS_* pair set too. With none set,
- * every helper here is a no-op.
+ * WHY: app-testing and api-testing are behind Cloudflare Access. CI proves itself with an Access
+ * service token (CF_ACCESS_CLIENT_ID / CF_ACCESS_CLIENT_SECRET, from the `uat` GitHub environment, see
+ * deploy-dev.yml). The office IP needs none. A local run of playwright.config.uat.ts from anywhere
+ * else needs the pair set too. With none set, every helper here is a no-op.
  *
  * These used to go in `use.extraHTTPHeaders`, which sends them on every request the browser makes,
  * third parties included (Auth0 and Cloudflare Turnstile in practice). Instead:
@@ -22,8 +19,8 @@
  *   either: pass `headers: uatEdgeHeaders()` on calls to the UAT API.
  * - A redirect the browser follows never goes through any route either, so a stub must not answer
  *   with a 3xx pointing at a UAT host: serve a page that navigates there instead (see
- *   login-callback-guarded-root.spec.ts). Locally nothing shows the gap, because allow-listed IPs
- *   pass without the header; only CI, which has none, gets Cloudflare's block page.
+ *   login-callback-guarded-root.spec.ts). From the office nothing shows the gap, because
+ *   that IP passes without the header; CI gets the Access login page.
  */
 import { test as base, expect, type BrowserContext, type Route } from '@playwright/test';
 
@@ -35,9 +32,6 @@ const UAT_HOST = /^https:\/\/(app|api)-testing\.communitytechaid\.org\.uk(\/|$)/
 /** The edge headers CI has, regardless of destination. Use only for calls that always go to UAT. */
 export function uatEdgeHeaders(): Record<string, string> {
   const headers: Record<string, string> = {};
-  if (process.env.UAT_EDGE_KEY) {
-    headers['x-cta-ci-key'] = process.env.UAT_EDGE_KEY;
-  }
   if (process.env.CF_ACCESS_CLIENT_ID && process.env.CF_ACCESS_CLIENT_SECRET) {
     headers['cf-access-client-id'] = process.env.CF_ACCESS_CLIENT_ID;
     headers['cf-access-client-secret'] = process.env.CF_ACCESS_CLIENT_SECRET;
